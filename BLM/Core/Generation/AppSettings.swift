@@ -37,7 +37,7 @@ final class AppSettings: ObservableObject {
     @Published var reduceAnimations: Bool { didSet { defaults.set(reduceAnimations, forKey: "reduceAnimations") } }
     @Published var temperature: Double { didSet { defaults.set(temperature, forKey: "temperature") } }
     @Published var maxTokens: Int { didSet { defaults.set(maxTokens, forKey: "maxTokens") } }
-    @Published var systemInstructions: String { didSet { defaults.set(systemInstructions, forKey: "systemInstructions") } }
+    @Published var systemInstructions: String { didSet { defaults.set(systemInstructions, forKey: "systemInstructions.v2") } }
     @Published var contextBudget: Int { didSet { defaults.set(contextBudget, forKey: "contextBudget") } }
     @Published var localOnly: Bool { didSet { defaults.set(localOnly, forKey: "localOnly") } }
 
@@ -47,8 +47,8 @@ final class AppSettings: ObservableObject {
         reduceAnimations = defaults.bool(forKey: "reduceAnimations")
         temperature = defaults.object(forKey: "temperature") as? Double ?? 0.7
         maxTokens = defaults.object(forKey: "maxTokens") as? Int ?? 1024
-        systemInstructions = defaults.string(forKey: "systemInstructions")
-            ?? "You are BLM, a helpful, concise assistant running privately on this iPad."
+        systemInstructions = defaults.string(forKey: "systemInstructions.v2")
+            ?? "You are {model}, a helpful, concise assistant running privately on this iPad. Do not claim to be a person, an organization, or a real individual."
         contextBudget = defaults.object(forKey: "contextBudget") as? Int ?? 6000
         localOnly = defaults.bool(forKey: "localOnly")
     }

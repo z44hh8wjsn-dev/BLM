@@ -72,7 +72,7 @@ final class GenerationService: ObservableObject {
 
         let history = PromptBuilder.history(
             for: Array(conversation.messages.dropLast()),
-            system: settings.systemInstructions,
+            system: settings.systemInstructions.replacingOccurrences(of: "{model}", with: model.name),
             characterBudget: settings.contextBudget)
         let options = InferenceEngine.Options(maxTokens: settings.maxTokens, temperature: settings.temperature)
         let directory = models.directory(for: model)

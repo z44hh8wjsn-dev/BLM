@@ -219,6 +219,10 @@ struct ChatView: View {
 
     // MARK: - Composer
 
+    private var modelName: String {
+        models.selectedModel?.name ?? "a model"
+    }
+
     private var composer: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !attachments.isEmpty {
@@ -228,47 +232,62 @@ struct ChatView: View {
                             attachmentChip(document)
                         }
                     }
+                    .padding(.horizontal, 6)
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
-            HStack(alignment: .bottom, spacing: 12) {
+
+            HStack(alignment: .center, spacing: 4) {
                 Button { showImporter = true } label: {
-                    Image(systemName: "paperclip").font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.65)).frame(width: 42, height: 44)
-                        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .frame(width: 40, height: 40)
                 }
                 .buttonStyle(PressableButtonStyle())
 
-                TextField("Message BLM…", text: $draft, axis: .vertical)
+                TextField("Ask \(modelName)", text: $draft, axis: .vertical)
                     .lineLimit(1...6)
-                    .font(.system(size: 15))
+                    .font(.system(size: 17))
                     .tint(settings.accent.color)
                     .focused($composerFocused)
-                    .padding(.vertical, 12).padding(.horizontal, 15)
-                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+                    .padding(.vertical, 10)
+                    .padding(.horizontal, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button { router.section = .voice } label: {
+                    Image(systemName: "mic")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.75))
+                        .frame(width: 40, height: 40)
+                }
+                .buttonStyle(PressableButtonStyle())
 
                 Button(action: primaryAction) {
                     Image(systemName: generation.isGenerating ? "stop.fill" : "arrow.up")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.black)
-                        .frame(width: 42, height: 42)
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 38, height: 38)
                         .background(
-                            LinearGradient(colors: [.white, settings.accent.color], startPoint: .topLeading, endPoint: .bottomTrailing),
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            settings.accent.color.opacity(canSend || generation.isGenerating ? 1 : 0.35),
+                            in: Circle())
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(PressableButtonStyle())
                 .disabled(!generation.isGenerating && !canSend)
-                .opacity(!generation.isGenerating && !canSend ? 0.4 : 1)
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(0.1)))
+
             if case .failed(let message) = generation.status {
                 Text(message).font(.system(size: 11)).foregroundStyle(.red.opacity(0.9)).lineLimit(2)
+                    .padding(.horizontal, 14)
             }
         }
-        .padding(14)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.1)))
-        .padding(.horizontal, 28).padding(.bottom, 16)
+        .padding(.horizontal, 28)
+        .padding(.bottom, 16)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: attachments.count)
     }
 
