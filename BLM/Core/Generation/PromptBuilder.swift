@@ -1,21 +1,31 @@
 import Foundation
-import MLXLMCommon
 
 /// Turns stored messages into a model-ready transcript that stays within a character budget.
+///
+/// Uses the local `Message` type instead of MLX's `Chat.Message` so this file stays
+/// dependency-free: the logic-test bundle compiles it without linking the app target
+/// (and its MLX/Metal frameworks, which abort at load on the iOS simulator).
+/// `GenerationService` maps these to `Chat.Message` at the MLX boundary.
 enum PromptBuilder {
-    static func history(for messages: [ChatMessageRecord], system: String, characterBudget: Int) -> [Chat.Message] {
-        var picked: [Chat.Message] = []
+    struct Message: Equatable, Sendable {
+        enum Role: Sendable, Equatable { case system, user, assistant }
+        var role: Role
+        var content: String
+    }
+
+    static func history(for messages: [ChatMessageRecord], system: String, characterBudget: Int) -> [Message] {
+        var picked: [Message] = []
         var used = 0
         for message in messages.reversed() where message.errorText == nil {
             if message.role == .assistant && message.text.isEmpty { continue }
             let content = render(message)
             if used + content.count > characterBudget && !picked.isEmpty { break }
             used += content.count
-            picked.append(message.role == .user ? .user(content) : .assistant(content))
+            picked.append(Message(role: message.role == .user ? .user : .assistant, content: content))
         }
-        var result: [Chat.Message] = []
+        var result: [Message] = []
         let instructions = system.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !instructions.isEmpty { result.append(.system(instructions)) }
+        if !instructions.isEmpty { result.append(Message(role: .system, content: instructions)) }
         result.append(contentsOf: picked.reversed())
         return result
     }
