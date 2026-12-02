@@ -1,0 +1,477 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+struct ChatView: View {
+    @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var store: ConversationStore
+    @EnvironmentObject private var models: ModelManager
+    @EnvironmentObject private var generation: GenerationService
+    @EnvironmentObject private var settings: AppSettings
+
+    @State private var draft = ""
+    @State private var attachments: [AttachedDocument] = []
+    @State private var showImporter = false
+    @State private var showModelPicker = false
+    @State private var errorMessage: String?
+    @FocusState private var composerFocused: Bool
+
+    private var conversation: Conversation? {
+        router.conversationID.flatMap { store.conversation($0) }
+    }
+
+    private var canSend: Bool {
+        !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !attachments.isEmpty
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            if models.selectedModel.map({ models.isInstalled($0) }) != true {
+                noModelBanner
+            }
+            if let conversation, !conversation.messages.isEmpty {
+                transcript(conversation)
+            } else {
+                emptyState
+            }
+            composer
+        }
+        .sheet(isPresented: $showModelPicker) {
+            ModelPickerSheet().environmentObject(models)
+                .presentationDetents([.medium, .large])
+        }
+        .fileImporter(
+            isPresented: $showImporter,
+            allowedContentTypes: [.pdf, .plainText, UTType(filenameExtension: "md") ?? .plainText],
+            allowsMultipleSelection: true
+        ) { result in
+            switch result {
+            case .success(let urls):
+                for url in urls {
+                    do {
+                        attachments.append(try DocumentExtractor.extract(from: url))
+                    } catch {
+                        errorMessage = error.localizedDescription
+                    }
+                }
+            case .failure(let error):
+                errorMessage = error.localizedDescription
+            }
+        }
+        .alert("Couldn’t attach file", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(errorMessage ?? "")
+        }
+    }
+
+    // MARK: - Header
+
+    private var header: some View {
+        HStack(alignment: .center) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(conversation?.title ?? "New conversation")
+                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                Text(router.conversationID == nil ? "Starts a new chat" : "Saved on this iPad")
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+            }
+            Spacer()
+            Button { showModelPicker = true } label: {
+                HStack(spacing: 8) {
+                    Circle().fill(statusColor).frame(width: 7, height: 7)
+                    Text(models.selectedModel?.name ?? "Choose a model")
+                        .font(.system(size: 12, weight: .semibold)).lineLimit(1)
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).opacity(0.5)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .background(.white.opacity(0.08), in: Capsule())
+                .overlay(Capsule().strokeBorder(.white.opacity(0.1)))
+            }
+            .buttonStyle(PressableButtonStyle())
+
+            if let conversation, !conversation.messages.isEmpty {
+                Menu {
+                    Button(role: .destructive) {
+                        store.clearMessages(conversation.id)
+                    } label: { Label("Clear conversation", systemImage: "trash") }
+                    Button {
+                        router.startNewConversation()
+                    } label: { Label("New conversation", systemImage: "square.and.pencil") }
+                } label: {
+                    Image(systemName: "ellipsis.circle").font(.system(size: 20)).foregroundStyle(.white.opacity(0.7))
+                        .padding(.leading, 8)
+                }
+            }
+        }
+        .padding(.horizontal, 28).padding(.top, 20).padding(.bottom, 12)
+    }
+
+    private var statusColor: Color {
+        switch generation.status {
+        case .idle: return .green
+        case .loadingModel, .generating: return .yellow
+        case .failed: return .red
+        }
+    }
+
+    private var noModelBanner: some View {
+        Button { router.section = .models } label: {
+            HStack(spacing: 10) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text("No model is installed. Download one in Models to start chatting.")
+                    .font(.system(size: 12)).foregroundStyle(.white.opacity(0.8))
+                Spacer()
+                Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).opacity(0.5)
+            }
+            .padding(12)
+            .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .padding(.horizontal, 28).padding(.bottom, 8)
+        }
+        .buttonStyle(.plain)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    // MARK: - Empty state
+
+    private var emptyState: some View {
+        ScrollView {
+            VStack(spacing: 26) {
+                AssistantOrb(mode: .idle, size: 110, accent: settings.accent.color)
+                    .padding(.top, 30)
+                Text("What’s on your mind?")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                HStack(spacing: 12) {
+                    suggestion("Explain a concept", "book.closed")
+                    suggestion("Brainstorm ideas", "lightbulb")
+                    suggestion("Write something", "pencil.line")
+                }
+                .padding(.horizontal, 28)
+                GlassPanel {
+                    HStack(spacing: 14) {
+                        Image(systemName: "lock.shield").font(.system(size: 22)).foregroundStyle(settings.accent.color)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("Private by design").font(.system(size: 13, weight: .semibold))
+                            Text("Replies are generated on this iPad. Attached documents are read on this iPad too.")
+                                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                        }
+                    }
+                }
+                .padding(.horizontal, 28)
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+    }
+
+    private func suggestion(_ title: String, _ icon: String) -> some View {
+        Button {
+            draft = title
+            composerFocused = true
+        } label: {
+            VStack(alignment: .leading, spacing: 9) {
+                Image(systemName: icon).foregroundStyle(settings.accent.color)
+                Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.85))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(13)
+            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(.white.opacity(0.08)))
+        }
+        .buttonStyle(PressableButtonStyle())
+    }
+
+    // MARK: - Transcript
+
+    private func transcript(_ conversation: Conversation) -> some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 18) {
+                    ForEach(conversation.messages) { message in
+                        MessageRow(
+                            message: message,
+                            isStreaming: generation.isGenerating
+                                && generation.activeConversationID == conversation.id
+                                && message.id == conversation.messages.last?.id,
+                            isThinking: generation.isThinking,
+                            onRegenerate: { generation.regenerate(in: conversation.id) }
+                        )
+                        .id(message.id)
+                        .transition(.asymmetric(
+                            insertion: .move(edge: .bottom).combined(with: .opacity),
+                            removal: .opacity))
+                    }
+                    Color.clear.frame(height: 1).id("bottom")
+                }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 8)
+                .animation(.spring(response: 0.4, dampingFraction: 0.85), value: conversation.messages.count)
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onChange(of: conversation.messages.count) { _, _ in
+                withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("bottom", anchor: .bottom) }
+            }
+            .onChange(of: conversation.messages.last?.text) { _, _ in
+                proxy.scrollTo("bottom", anchor: .bottom)
+            }
+            .onAppear { proxy.scrollTo("bottom", anchor: .bottom) }
+        }
+    }
+
+    // MARK: - Composer
+
+    private var composer: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if !attachments.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(attachments, id: \.name) { document in
+                            attachmentChip(document)
+                        }
+                    }
+                }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            HStack(alignment: .bottom, spacing: 12) {
+                Button { showImporter = true } label: {
+                    Image(systemName: "paperclip").font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.65)).frame(width: 42, height: 44)
+                        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(PressableButtonStyle())
+
+                TextField("Message BLM…", text: $draft, axis: .vertical)
+                    .lineLimit(1...6)
+                    .font(.system(size: 15))
+                    .tint(settings.accent.color)
+                    .focused($composerFocused)
+                    .padding(.vertical, 12).padding(.horizontal, 15)
+                    .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
+
+                Button(action: primaryAction) {
+                    Image(systemName: generation.isGenerating ? "stop.fill" : "arrow.up")
+                        .font(.system(size: 14, weight: .bold))
+                        .foregroundStyle(.black)
+                        .frame(width: 42, height: 42)
+                        .background(
+                            LinearGradient(colors: [.white, settings.accent.color], startPoint: .topLeading, endPoint: .bottomTrailing),
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(PressableButtonStyle())
+                .disabled(!generation.isGenerating && !canSend)
+                .opacity(!generation.isGenerating && !canSend ? 0.4 : 1)
+            }
+            if case .failed(let message) = generation.status {
+                Text(message).font(.system(size: 11)).foregroundStyle(.red.opacity(0.9)).lineLimit(2)
+            }
+        }
+        .padding(14)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.1)))
+        .padding(.horizontal, 28).padding(.bottom, 16)
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: attachments.count)
+    }
+
+    private func attachmentChip(_ document: AttachedDocument) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: document.name.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "doc.text")
+                .foregroundStyle(settings.accent.color)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(document.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
+                Text(ByteCountFormatter.string(fromByteCount: document.sizeBytes, countStyle: .file) + (document.wasTruncated ? " · truncated" : ""))
+                    .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
+            }
+            Button {
+                attachments.removeAll { $0.name == document.name }
+            } label: {
+                Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.5))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10).padding(.vertical, 7)
+        .background(.white.opacity(0.07), in: Capsule())
+    }
+
+    private func primaryAction() {
+        if generation.isGenerating {
+            generation.stop()
+            return
+        }
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let id: UUID
+        if let existing = router.conversationID {
+            id = existing
+        } else {
+            id = store.create(modelID: models.selectedModelID)
+            router.conversationID = id
+        }
+        let prompt = text.isEmpty ? "Summarize the attached document." : text
+        generation.send(prompt, attachments: attachments, in: id)
+        draft = ""
+        attachments = []
+        composerFocused = false
+    }
+}
+
+// MARK: - Message row
+
+struct MessageRow: View {
+    let message: ChatMessageRecord
+    let isStreaming: Bool
+    let isThinking: Bool
+    let onRegenerate: () -> Void
+
+    @EnvironmentObject private var settings: AppSettings
+    @State private var copied = false
+
+    var body: some View {
+        if message.role == .user {
+            HStack(alignment: .top) {
+                Spacer(minLength: 90)
+                VStack(alignment: .trailing, spacing: 8) {
+                    if !message.attachments.isEmpty {
+                        ForEach(message.attachments, id: \.name) { document in
+                            Label(document.name, systemImage: "doc.text")
+                                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.6))
+                        }
+                    }
+                    if !message.text.isEmpty {
+                        Text(message.text)
+                            .font(.system(size: 15)).lineSpacing(4)
+                            .foregroundStyle(.white.opacity(0.92))
+                            .textSelection(.enabled)
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(settings.accent.color.opacity(0.16), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.08)))
+                .contextMenu { copyButton }
+            }
+        } else {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: message.errorText == nil ? "sparkles" : "exclamationmark.triangle.fill")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(message.errorText == nil ? settings.accent.color : .red)
+                    .frame(width: 30, height: 30)
+                    .background((message.errorText == nil ? settings.accent.color : Color.red).opacity(0.12), in: Circle())
+
+                VStack(alignment: .leading, spacing: 10) {
+                    if let error = message.errorText {
+                        Text(error).font(.system(size: 13)).foregroundStyle(.red.opacity(0.9))
+                            .textSelection(.enabled)
+                        Button(action: onRegenerate) {
+                            Label("Try again", systemImage: "arrow.clockwise").font(.system(size: 12, weight: .semibold))
+                        }
+                        .buttonStyle(PressableButtonStyle())
+                    } else if message.text.isEmpty && isStreaming {
+                        TypingIndicator(isThinking: isThinking)
+                    } else {
+                        MarkdownText(source: message.text)
+                        if message.wasInterrupted {
+                            Label("Stopped", systemImage: "stop.circle").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+                        }
+                        if !isStreaming && !message.text.isEmpty {
+                            HStack(spacing: 14) {
+                                copyButton
+                                Button(action: onRegenerate) {
+                                    Label("Regenerate", systemImage: "arrow.clockwise")
+                                }
+                            }
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.07)))
+                Spacer(minLength: 40)
+            }
+        }
+    }
+
+    private var copyButton: some View {
+        Button {
+            UIPasteboard.general.string = message.text
+            Haptics.success()
+            copied = true
+            Task { try? await Task.sleep(for: .seconds(1.2)); copied = false }
+        } label: {
+            Label(copied ? "Copied" : "Copy", systemImage: copied ? "checkmark" : "doc.on.doc")
+        }
+    }
+}
+
+/// Three dots that rise in turn. The label changes while the model is reasoning.
+struct TypingIndicator: View {
+    let isThinking: Bool
+    @State private var phase = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 5) {
+                ForEach(0..<3, id: \.self) { index in
+                    Circle()
+                        .fill(.white.opacity(0.7))
+                        .frame(width: 6, height: 6)
+                        .offset(y: phase ? -3 : 3)
+                        .animation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true).delay(Double(index) * 0.15), value: phase)
+                }
+            }
+            Text(isThinking ? "Thinking…" : "Writing…")
+                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+        }
+        .padding(.vertical, 4)
+        .onAppear {
+            // Toggling phase inside an animation transaction starts the repeating loop.
+            withAnimation { phase = true }
+        }
+    }
+}
+
+// MARK: - Model picker
+
+struct ModelPickerSheet: View {
+    @EnvironmentObject private var models: ModelManager
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var router: AppRouter
+
+    var body: some View {
+        NavigationStack {
+            List {
+                let installed = models.models.filter { models.isInstalled($0) }
+                if installed.isEmpty {
+                    ContentUnavailableView("No models installed", systemImage: "square.stack.3d.up",
+                                           description: Text("Download a model in the Models section first."))
+                } else {
+                    ForEach(installed) { model in
+                        Button {
+                            models.selectedModelID = model.id
+                            dismiss()
+                        } label: {
+                            HStack {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text(model.name).foregroundStyle(.primary)
+                                    Text("\(model.parameterCount) · \(model.quantization) · \(model.sizeLabel)")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if models.selectedModelID == model.id {
+                                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                    }
+                }
+                Button("Manage models") {
+                    dismiss()
+                    router.section = .models
+                }
+            }
+            .navigationTitle("Choose a model")
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .preferredColorScheme(.dark)
+    }
+}
