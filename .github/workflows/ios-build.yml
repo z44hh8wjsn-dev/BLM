@@ -1,0 +1,123 @@
+name: ios-build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Select latest stable Xcode
+        run: |
+          ls /Applications/ | grep -i xcode || true
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        working-directory: BLM-project
+        run: xcodegen generate
+
+      - name: Resolve Swift packages
+        working-directory: BLM-project
+        run: |
+          set -o pipefail
+          xcodebuild -resolvePackageDependencies -project BLM.xcodeproj -scheme BLM 2>&1 | tee resolve.log
+
+      - name: Build for generic iOS
+        working-directory: BLM-project
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project BLM.xcodeproj \
+            -scheme BLM \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee build.log
+
+      - name: Check bundle ID and display name
+        working-directory: BLM-project
+        run: |
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name "BLM.app" -maxdepth 4 | head -n 1)
+          echo "Built app: $APP"
+          test -n "$APP"
+          BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+          NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist")
+          echo "CFBundleIdentifier=$BID"
+          echo "CFBundleDisplayName=$NAME"
+          test "$BID" = "com.BLM.app"
+          test "$NAME" = "BLM"
+
+      - name: Upload build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: BLM-project/build.log
+
+      - name: Upload resolve log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resolve-log
+          path: BLM-project/resolve.log
+
+  test:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 120
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Select latest stable Xcode
+        run: |
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: BLM-project
+        run: xcodegen generate
+
+      - name: Pick an available iPad simulator
+        id: sim
+        run: |
+          xcrun simctl list devices available -j > sims.json
+          UDID=$(python3 -c "import json; d=json.load(open('sims.json'))['devices']; print([x['udid'] for vs in d.values() for x in vs if x.get('isAvailable',True) and 'iPad' in x.get('name','')][0])")
+          echo "Using simulator UDID: $UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests on iPad simulator
+        working-directory: BLM-project
+        run: |
+          set -o pipefail
+          xcodebuild test \
+            -project BLM.xcodeproj \
+            -scheme BLM \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee test.log
+
+      - name: Upload test log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-log
+          path: BLM-project/test.log
