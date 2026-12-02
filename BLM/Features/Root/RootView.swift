@@ -44,13 +44,15 @@ struct SidebarView: View {
     @EnvironmentObject private var models: ModelManager
 
     var body: some View {
-        List(selection: $router.section) {
+        // NOTE: List(selection:content:) with a non-optional binding is macOS-only.
+        // The optional-selection overload below is the one available on iOS/iPadOS.
+        List(selection: Binding<AppSection?>(get: { router.section }, set: { if let v = $0 { router.section = v } })) {
             Section {
                 ForEach(AppSection.allCases) { section in
                     Label(section.title, systemImage: section.icon)
                         .font(.system(size: 15, weight: .medium))
                         .padding(.vertical, 4)
-                        .tag(section)
+                        .tag(section as AppSection?)
                 }
             } header: {
                 HStack(spacing: 10) {
