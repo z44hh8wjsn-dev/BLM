@@ -34,7 +34,7 @@ struct ModelsView: View {
                                 .foregroundStyle(.white.opacity(0.42))
                             Spacer()
                             Text("\(models.installedIDs.count) INSTALLED")
-                                .font(.system(size: 9, weight: .bold)).foregroundStyle(.tint)
+                                .font(.system(size: 9, weight: .bold)).foregroundStyle(settings.accent.color)
                         }
                         if filtered.isEmpty {
                             Text("No models match “\(query)”.").font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
@@ -80,7 +80,7 @@ struct ModelsView: View {
         GlassPanel {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Image(systemName: "cpu").font(.system(size: 20)).foregroundStyle(.tint)
+                    Image(systemName: "cpu").font(.system(size: 20)).foregroundStyle(settings.accent.color)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Recommended for this iPad").font(.system(size: 14, weight: .semibold))
                         Text("\(device.machineIdentifier) · \(String(format: "%.0f", device.physicalMemoryGB)) GB RAM · heuristic estimates")
@@ -138,7 +138,7 @@ struct ModelsView: View {
                     .buttonStyle(.plain)
                     Spacer()
                     if models.selectedModelID == model.id {
-                        badge("IN USE", color: .tint)
+                        badge("IN USE", color: settings.accent.color)
                     }
                 }
                 Text(model.summary).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55))
@@ -161,7 +161,7 @@ struct ModelsView: View {
         case .downloading(let fraction):
             VStack(alignment: .leading, spacing: 8) {
                 ProgressView(value: fraction)
-                    .tint(.tint)
+                    .tint(settings.accent.color)
                     .animation(.easeOut(duration: 0.2), value: fraction)
                 HStack {
                     Text("Downloading model files…").font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
