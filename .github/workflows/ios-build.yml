@@ -25,17 +25,14 @@ jobs:
           xcodegen --version
 
       - name: Generate Xcode project
-        working-directory: BLM-project
         run: xcodegen generate
 
       - name: Resolve Swift packages
-        working-directory: BLM-project
         run: |
           set -o pipefail
           xcodebuild -resolvePackageDependencies -project BLM.xcodeproj -scheme BLM 2>&1 | tee resolve.log
 
       - name: Build for generic iOS
-        working-directory: BLM-project
         run: |
           set -o pipefail
           xcodebuild build \
@@ -48,7 +45,6 @@ jobs:
             2>&1 | tee build.log
 
       - name: Check bundle ID and display name
-        working-directory: BLM-project
         run: |
           APP=$(find ~/Library/Developer/Xcode/DerivedData -name "BLM.app" -maxdepth 4 | head -n 1)
           echo "Built app: $APP"
@@ -65,14 +61,14 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: build-log
-          path: BLM-project/build.log
+          path: build.log
 
       - name: Upload resolve log
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: resolve-log
-          path: BLM-project/resolve.log
+          path: resolve.log
 
   test:
     needs: build
@@ -92,7 +88,6 @@ jobs:
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
 
       - name: Generate Xcode project
-        working-directory: BLM-project
         run: xcodegen generate
 
       - name: Pick an available iPad simulator
@@ -104,7 +99,6 @@ jobs:
           echo "udid=$UDID" >> "$GITHUB_OUTPUT"
 
       - name: Run unit tests on iPad simulator
-        working-directory: BLM-project
         run: |
           set -o pipefail
           xcodebuild test \
@@ -120,4 +114,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-log
-          path: BLM-project/test.log
+          path: test.log
