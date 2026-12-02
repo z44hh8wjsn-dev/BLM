@@ -50,7 +50,9 @@ jobs:
           echo "Built app: $APP"
           test -n "$APP"
           BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
-          NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist")
+          # Xcode drops CFBundleDisplayName from the processed Info.plist when it
+          # duplicates the product name; iOS then falls back to CFBundleName (= PRODUCT_NAME).
+          NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Print :CFBundleName" "$APP/Info.plist")
           echo "CFBundleIdentifier=$BID"
           echo "CFBundleDisplayName=$NAME"
           test "$BID" = "com.BLM.app"
