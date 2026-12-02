@@ -214,7 +214,8 @@ final class ModelManager: ObservableObject {
     // MARK: - Validation
 
     /// Checks that a folder holds a loadable MLX model. Returns the config's model_type.
-    static func validate(folder: URL) throws -> String {
+    /// Pure filesystem + JSON check, so it stays off the main actor for testability.
+    nonisolated static func validate(folder: URL) throws -> String {
         let fm = FileManager.default
         let names = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
         if names.contains(where: { $0.lowercased().hasSuffix(".gguf") }) {
