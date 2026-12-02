@@ -1,0 +1,217 @@
+import SwiftUI
+
+struct HomeView: View {
+    @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var store: ConversationStore
+    @EnvironmentObject private var models: ModelManager
+    @EnvironmentObject private var generation: GenerationService
+    @EnvironmentObject private var settings: AppSettings
+    @State private var device = DeviceProfile.current()
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                header
+                newConversationButton
+                HStack(alignment: .top, spacing: 18) {
+                    VStack(spacing: 18) {
+                        recentConversations
+                        quickTools
+                    }
+                    VStack(spacing: 18) {
+                        modelCard
+                        voiceShortcut
+                        deviceCard
+                    }
+                    .frame(width: 330)
+                }
+            }
+            .padding(28)
+        }
+        .background(Color.clear)
+        .onAppear { device = DeviceProfile.current() }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 18) {
+            AssistantOrb(mode: generation.isGenerating ? .working : .idle, size: 88, accent: settings.accent.color)
+                .frame(width: 130, height: 130)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(greeting)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+                Text("How can BLM help today?")
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                Text("Your models run on this iPad. Conversations stay on this iPad too.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(0.48))
+            }
+            Spacer()
+        }
+    }
+
+    private var greeting: String {
+        let hour = Calendar.current.component(.hour, from: Date())
+        switch hour {
+        case 5..<12: return "Good morning"
+        case 12..<17: return "Good afternoon"
+        case 17..<22: return "Good evening"
+        default: return "Good night"
+        }
+    }
+
+    private var newConversationButton: some View {
+        Button {
+            Haptics.tap()
+            router.startNewConversation()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "square.and.pencil").font(.system(size: 17, weight: .semibold))
+                Text("New conversation").font(.system(size: 16, weight: .semibold))
+                Spacer()
+                Image(systemName: "arrow.right").font(.system(size: 13, weight: .bold)).opacity(0.7)
+            }
+            .foregroundStyle(.black)
+            .padding(.horizontal, 22).padding(.vertical, 18)
+            .background(LinearGradient(colors: [.white, settings.accent.color], startPoint: .topLeading, endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(PressableButtonStyle())
+    }
+
+    private var recentConversations: some View {
+        GlassPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                sectionLabel("Recent conversations")
+                if store.recent.isEmpty {
+                    Text("Nothing yet. Start a conversation and it will appear here.")
+                        .font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
+                } else {
+                    ForEach(store.recent.prefix(4)) { conversation in
+                        Button { router.openConversation(conversation.id) } label: {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(conversation.title).font(.system(size: 14, weight: .semibold)).lineLimit(1)
+                                Text(conversation.preview).font(.system(size: 12)).foregroundStyle(.white.opacity(0.45)).lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.vertical, 6)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var quickTools: some View {
+        GlassPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                sectionLabel("Quick tools")
+                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+                    quickTool("Summarize", "text.alignleft", "summarize")
+                    quickTool("Explain", "lightbulb", "explain")
+                    quickTool("Brainstorm", "sparkles", "brainstorm")
+                    quickTool("Rewrite", "pencil.line", "rewrite")
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func quickTool(_ title: String, _ icon: String, _ id: String) -> some View {
+        Button {
+            router.section = .tools
+        } label: {
+            HStack(spacing: 10) {
+                Image(systemName: icon).foregroundStyle(settings.accent.color).frame(width: 22)
+                Text(title).font(.system(size: 13, weight: .medium))
+                Spacer()
+            }
+            .padding(12)
+            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(PressableButtonStyle())
+    }
+
+    private var modelCard: some View {
+        GlassPanel {
+            VStack(alignment: .leading, spacing: 12) {
+                sectionLabel("Active model")
+                if let model = models.selectedModel {
+                    Text(model.name).font(.system(size: 16, weight: .bold, design: .rounded))
+                    Text(models.isInstalled(model) ? "Installed · \(model.quantization) · \(model.parameterCount)" : "Not installed yet")
+                        .font(.system(size: 12))
+                        .foregroundStyle(models.isInstalled(model) ? .green : .orange)
+                } else {
+                    Text("No model selected").font(.system(size: 14))
+                }
+                Text("\(models.models.filter { models.isInstalled($0) }.count) installed · \(ByteCountFormatter.string(fromByteCount: models.totalInstalledBytes, countStyle: .file)) used")
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+                Button { router.section = .models } label: {
+                    Label("Manage models", systemImage: "arrow.down.circle")
+                        .font(.system(size: 13, weight: .semibold))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 11)
+                        .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                .buttonStyle(PressableButtonStyle())
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var voiceShortcut: some View {
+        Button { router.section = .voice } label: {
+            GlassPanel {
+                HStack(spacing: 14) {
+                    Image(systemName: "waveform").font(.system(size: 22)).foregroundStyle(settings.accent.color)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Voice conversation").font(.system(size: 14, weight: .semibold))
+                        Text("Speak to BLM and hear the reply").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").foregroundStyle(.white.opacity(0.35))
+                }
+            }
+        }
+        .buttonStyle(PressableButtonStyle())
+    }
+
+    private var deviceCard: some View {
+        GlassPanel {
+            VStack(alignment: .leading, spacing: 10) {
+                sectionLabel("This iPad")
+                infoRow("Device", device.machineIdentifier)
+                infoRow("Memory", String(format: "%.0f GB RAM", device.physicalMemoryGB.rounded()))
+                infoRow("System", device.systemVersion)
+                infoRow("Free storage", ByteCountFormatter.string(fromByteCount: device.freeStorageBytes, countStyle: .file))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func sectionLabel(_ text: String) -> some View {
+        Text(text.uppercased())
+            .font(.system(size: 10, weight: .bold)).tracking(1.6)
+            .foregroundStyle(.white.opacity(0.42))
+    }
+
+    private func infoRow(_ title: String, _ value: String) -> some View {
+        HStack {
+            Text(title).font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+            Spacer()
+            Text(value).font(.system(size: 12, weight: .medium)).lineLimit(1)
+        }
+    }
+}
+
+/// Subtle scale-down on press, using a spring. Shared by buttons across the app.
+struct PressableButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
