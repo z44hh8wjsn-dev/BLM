@@ -263,8 +263,8 @@ struct ChatView: View {
                 }
                 .buttonStyle(PressableButtonStyle())
 
-                Button(action: primaryAction) {
-                    Image(systemName: generation.isGenerating ? "stop.fill" : "arrow.up")
+                Button(action: sendButtonAction) {
+                    Image(systemName: generation.isGenerating ? "stop.fill" : (canSend ? "arrow.up" : "waveform"))
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(.white)
                         .frame(width: 38, height: 38)
@@ -274,12 +274,12 @@ struct ChatView: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(PressableButtonStyle())
-                .disabled(!generation.isGenerating && !canSend)
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
             .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(0.1)))
+            .overlay(FlowingGlow(cornerRadius: 30, isActive: generation.isGenerating || composerFocused))
 
             if case .failed(let message) = generation.status {
                 Text(message).font(.system(size: 11)).foregroundStyle(.red.opacity(0.9)).lineLimit(2)
@@ -309,6 +309,15 @@ struct ChatView: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(.white.opacity(0.07), in: Capsule())
+    }
+
+    /// With no text or attachment, the send button opens voice mode, as in the reference app.
+    private func sendButtonAction() {
+        if generation.isGenerating || canSend {
+            primaryAction()
+        } else {
+            router.section = .voice
+        }
     }
 
     private func primaryAction() {

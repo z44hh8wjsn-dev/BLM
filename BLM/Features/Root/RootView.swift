@@ -1,20 +1,59 @@
 import SwiftUI
 
-/// Adaptive shell: a sidebar on iPad landscape and portrait, collapsing to a stack when space is tight.
+/// Adaptive shell. The sidebar is a drawer that slides over the content and dims it,
+/// opened from the top-left button or by swiping in from the left edge.
 struct RootView: View {
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var settings: AppSettings
+    @State private var dragOffset: CGFloat = 0
 
     var body: some View {
-        ZStack {
-            AmbientBackground(accent: settings.accent.color)
-            NavigationSplitView {
-                SidebarView()
-                    .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 290)
-            } detail: {
-                detail
+        GeometryReader { proxy in
+            let drawerWidth = min(340, proxy.size.width * 0.42)
+            ZStack(alignment: .leading) {
+                AmbientBackground(accent: settings.accent.color)
+
+                VStack(spacing: 0) {
+                    topBar
+                    detail
+                }
+
+                if router.isSidebarOpen {
+                    Color.black.opacity(0.42)
+                        .ignoresSafeArea()
+                        .transition(.opacity)
+                        .onTapGesture { router.closeSidebar() }
+                }
+
+                if !router.isSidebarOpen {
+                    HStack(spacing: 0) {
+                        Color.clear
+                            .frame(width: 24)
+                            .contentShape(Rectangle())
+                            .gesture(
+                                DragGesture(minimumDistance: 12)
+                                    .onEnded { value in
+                                        if value.translation.width > 60 { router.openSidebar() }
+                                    })
+                        Spacer(minLength: 0)
+                    }
+                }
+
+                SidebarView(width: drawerWidth)
+                    .frame(width: drawerWidth)
+                    .frame(maxHeight: .infinity)
+                    .background(Color(red: 0.03, green: 0.03, blue: 0.04).ignoresSafeArea())
+                    .shadow(color: .black.opacity(0.5), radius: 30, x: 8, y: 0)
+                    .offset(x: router.isSidebarOpen ? min(0, dragOffset) : -drawerWidth - 30)
+                    .gesture(
+                        DragGesture(minimumDistance: 10)
+                            .onChanged { dragOffset = min(0, $0.translation.width) }
+                            .onEnded { value in
+                                if value.translation.width < -70 { router.closeSidebar() }
+                                dragOffset = 0
+                            })
             }
-            .navigationSplitViewStyle(.balanced)
+            .animation(.spring(response: 0.42, dampingFraction: 0.86), value: router.isSidebarOpen)
         }
         .transaction { transaction in
             if settings.reduceAnimations { transaction.animation = nil }
@@ -37,60 +76,207 @@ struct RootView: View {
         .transition(.opacity.combined(with: .scale(scale: 0.99)))
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: router.section)
     }
+
+    private var topBar: some View {
+        HStack(spacing: 12) {
+            Button { router.toggleSidebar() } label: {
+                Image(systemName: "sidebar.left")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .frame(width: 42, height: 42)
+                    .background(.white.opacity(0.08), in: Circle())
+            }
+            .buttonStyle(PressableButtonStyle())
+            .accessibilityLabel("Toggle sidebar")
+
+            Text(router.section.title)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.75))
+            Spacer()
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 6)
+        .padding(.bottom, 4)
+    }
 }
 
-/// Sidebar built from explicit buttons. The earlier List(selection:) version did not respond to taps
-/// on this device, so navigation is driven directly by the router.
 struct SidebarView: View {
+    let width: CGFloat
     @EnvironmentObject private var router: AppRouter
+    @EnvironmentObject private var store: ConversationStore
     @EnvironmentObject private var models: ModelManager
 
+    @State private var searching = false
+    @State private var query = ""
+    @State private var showSkeleton = false
+    @FocusState private var searchFocused: Bool
+
+    private var open: Bool { router.isSidebarOpen }
+    private let sections = AppSection.allCases.filter { $0 != .chat }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: 6) {
+            header
+            newChatRow
+
+            ForEach(Array(sections.enumerated()), id: \.element) { index, section in
+                SidebarRow(section: section, isSelected: router.section == section) {
+                    Haptics.tap()
+                    router.select(section)
+                }
+                .staggered(index: index + 1, visible: open)
+            }
+
+            recentSection
+
+            Spacer(minLength: 8)
+            footer
+        }
+        .padding(.horizontal, 12)
+        .padding(.top, 14)
+        .padding(.bottom, 14)
+        .onChange(of: router.isSidebarOpen) { _, isOpen in
+            guard isOpen else { return }
+            showSkeleton = true
+            Task {
+                try? await Task.sleep(for: .milliseconds(450))
+                showSkeleton = false
+            }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            if searching {
+                HStack(spacing: 8) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.5))
+                    TextField("Search chats", text: $query)
+                        .focused($searchFocused)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .font(.system(size: 15))
+                }
+                .padding(.horizontal, 12).padding(.vertical, 9)
+                .background(.white.opacity(0.08), in: Capsule())
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
                 Image("AppMark")
                     .resizable()
                     .scaledToFill()
-                    .frame(width: 34, height: 34)
+                    .frame(width: 30, height: 30)
                     .clipShape(Circle())
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("BLM")
-                        .font(.system(size: 17, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                    Text("LOCAL INTELLIGENCE")
-                        .font(.system(size: 8, weight: .bold)).tracking(1.5)
-                        .foregroundStyle(.white.opacity(0.5))
+                Text("BLM")
+                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                Spacer(minLength: 0)
+            }
+            Button {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.85)) {
+                    searching.toggle()
+                    if !searching { query = "" }
                 }
-            }
-            .padding(.horizontal, 12)
-            .padding(.top, 12)
-            .padding(.bottom, 16)
-
-            ForEach(AppSection.allCases) { section in
-                SidebarRow(section: section, isSelected: router.section == section) {
-                    Haptics.tap()
-                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) {
-                        router.section = section
-                    }
+                if searching {
+                    DispatchQueue.main.async { searchFocused = true }
                 }
+            } label: {
+                Image(systemName: searching ? "xmark" : "magnifyingglass")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .frame(width: 36, height: 36)
+                    .background(.white.opacity(0.08), in: Circle())
             }
-
-            Spacer(minLength: 12)
-
-            HStack(spacing: 7) {
-                Circle().fill(.green).frame(width: 7, height: 7)
-                Text(models.selectedModel?.name ?? "No model selected")
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(1)
-                    .foregroundStyle(.white.opacity(0.6))
-            }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .buttonStyle(PressableButtonStyle())
         }
-        .padding(.horizontal, 12)
-        .padding(.bottom, 12)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .padding(.horizontal, 6)
+        .padding(.bottom, 10)
+        .staggered(index: 0, visible: open)
+    }
+
+    private var newChatRow: some View {
+        Button { router.startNewConversation() } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 17, weight: .medium))
+                    .frame(width: 26)
+                Text("New chat")
+                    .font(.system(size: 16, weight: .semibold))
+                Spacer(minLength: 0)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 14).padding(.vertical, 12)
+            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.1)))
+            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        }
+        .buttonStyle(PressableButtonStyle())
+        .staggered(index: 0, visible: open)
+    }
+
+    private var recentSection: some View {
+        let items = Array(store.search(query).prefix(12))
+        return VStack(alignment: .leading, spacing: 4) {
+            Text("RECENT")
+                .font(.system(size: 10, weight: .bold)).tracking(1.6)
+                .foregroundStyle(.white.opacity(0.4))
+                .padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 4)
+                .staggered(index: 8, visible: open)
+
+            if showSkeleton {
+                ForEach(0..<3, id: \.self) { index in
+                    RoundedRectangle(cornerRadius: 6)
+                        .fill(.white.opacity(0.08))
+                        .frame(width: [190.0, 130.0, 160.0][index], height: 11)
+                        .padding(.horizontal, 14).padding(.vertical, 9)
+                        .shimmer()
+                }
+            } else if items.isEmpty {
+                Text(query.isEmpty ? "No chats yet" : "No matches")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(0.4))
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+            } else {
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, conversation in
+                    Button { router.openConversation(conversation.id) } label: {
+                        Text(conversation.title)
+                            .font(.system(size: 14))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .lineLimit(1)
+                            .padding(.horizontal, 14).padding(.vertical, 9)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                    .staggered(index: 9 + index, visible: open)
+                }
+            }
+        }
+    }
+
+    private var footer: some View {
+        let installed = models.selectedModel.map { models.isInstalled($0) } ?? false
+        return HStack(spacing: 10) {
+            Circle()
+                .fill(installed ? Color.green : Color.orange)
+                .frame(width: 7, height: 7)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(models.selectedModel?.name ?? "No model selected")
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                Text("Runs on this iPad")
+                    .font(.system(size: 10))
+                    .foregroundStyle(.white.opacity(0.45))
+            }
+            Spacer(minLength: 0)
+            Button { router.select(.settings) } label: {
+                Image(systemName: "gearshape")
+                    .font(.system(size: 16))
+                    .foregroundStyle(.white.opacity(0.8))
+                    .frame(width: 36, height: 36)
+            }
+            .buttonStyle(PressableButtonStyle())
+        }
+        .padding(12)
+        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .staggered(index: 12, visible: open)
     }
 }
 
@@ -104,7 +290,7 @@ struct SidebarRow: View {
             HStack(spacing: 14) {
                 Image(systemName: section.icon)
                     .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(isSelected ? Color.white : Color.cyan.opacity(0.85))
+                    .foregroundStyle(isSelected ? Color.white : Color.white.opacity(0.7))
                     .frame(width: 26)
                 Text(section.title)
                     .font(.system(size: 16, weight: isSelected ? .semibold : .medium))

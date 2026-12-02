@@ -30,19 +30,31 @@ enum AppSection: String, CaseIterable, Identifiable {
     }
 }
 
-/// Holds navigation state so any screen can open a conversation or switch sections.
+/// Holds navigation and sidebar state so any screen can open a conversation or switch sections.
 @MainActor
 final class AppRouter: ObservableObject {
     @Published var section: AppSection = .home
     @Published var conversationID: UUID?
+    @Published var isSidebarOpen = false
+
+    func select(_ section: AppSection) {
+        self.section = section
+        isSidebarOpen = false
+    }
 
     func openConversation(_ id: UUID) {
         conversationID = id
         section = .chat
+        isSidebarOpen = false
     }
 
     func startNewConversation() {
         conversationID = nil
         section = .chat
+        isSidebarOpen = false
     }
+
+    func toggleSidebar() { isSidebarOpen.toggle() }
+    func openSidebar() { isSidebarOpen = true }
+    func closeSidebar() { isSidebarOpen = false }
 }

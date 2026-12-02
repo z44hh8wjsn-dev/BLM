@@ -19,19 +19,31 @@ struct GlassPanel<Content: View>: View {
     }
 }
 
-/// Deep navy base with two soft accent lights. Cheap to draw, so it stays smooth on A16.
+/// Near-black base with a slowly drifting blue-violet glow and a halftone dot field at the bottom,
+/// matching the chat backdrop in the reference recordings.
 struct AmbientBackground: View {
     var accent: Color = .cyan
+    @State private var drift = false
 
     var body: some View {
         ZStack {
-            Color(red: 0.025, green: 0.035, blue: 0.055)
-            RadialGradient(colors: [accent.opacity(0.14), .clear], center: .topTrailing,
-                           startRadius: 5, endRadius: 560)
-            RadialGradient(colors: [Color.blue.opacity(0.10), .clear], center: .bottomLeading,
-                           startRadius: 5, endRadius: 520)
+            Color(red: 0.015, green: 0.017, blue: 0.03)
+            RadialGradient(colors: [accent.opacity(0.16), .clear], center: .topTrailing,
+                           startRadius: 5, endRadius: 620)
+                .scaleEffect(drift ? 1.08 : 0.94)
+            RadialGradient(colors: [Color(red: 0.42, green: 0.36, blue: 1.0).opacity(0.26), .clear],
+                           center: .bottom, startRadius: 5, endRadius: 720)
+                .scaleEffect(drift ? 0.96 : 1.06)
+            VStack {
+                Spacer()
+                HalftoneDots(color: Color(red: 0.62, green: 0.56, blue: 1.0))
+                    .frame(height: 420)
+            }
         }
         .ignoresSafeArea()
+        .onAppear {
+            withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) { drift = true }
+        }
     }
 }
 
