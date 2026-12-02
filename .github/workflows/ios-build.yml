@@ -50,8 +50,6 @@ jobs:
           echo "Built app: $APP"
           test -n "$APP"
           BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
-          # Xcode drops CFBundleDisplayName from the processed Info.plist when it
-          # duplicates the product name; iOS then falls back to CFBundleName (= PRODUCT_NAME).
           NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Print :CFBundleName" "$APP/Info.plist")
           echo "CFBundleIdentifier=$BID"
           echo "CFBundleDisplayName=$NAME"
@@ -117,3 +115,87 @@ jobs:
         with:
           name: test-log
           path: test.log
+
+  ipa:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 180
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Select latest stable Xcode
+        run: |
+          ls /Applications/ | grep -i xcode || true
+          sudo xcode-select -s /Applications/Xcode.app
+          xcodebuild -version
+
+      - name: Install XcodeGen
+        run: |
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Resolve Swift packages
+        run: |
+          set -o pipefail
+          xcodebuild -resolvePackageDependencies -project BLM.xcodeproj -scheme BLM 2>&1 | tee resolve-release.log
+
+      - name: Build Release unsigned for generic iOS
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project BLM.xcodeproj \
+            -scheme BLM \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build-release.log
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP="$(find ~/Library/Developer/Xcode/DerivedData -path '*Release-iphoneos/BLM.app' -type d 2>/dev/null | head -n 1)"
+          if [ -z "$APP" ]; then
+            APP="$(find ~/Library/Developer/Xcode/DerivedData -name 'BLM.app' -maxdepth 6 -type d 2>/dev/null | head -n 1)"
+          fi
+          echo "Built app: ${APP:-<none>}"
+          test -n "${APP:-}"
+          test -d "$APP"
+          BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
+          NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Print :CFBundleName" "$APP/Info.plist")
+          echo "CFBundleIdentifier=$BID"
+          echo "CFBundleDisplayName/CFBundleName=$NAME"
+          test "$BID" = "com.BLM.app"
+          test "$NAME" = "BLM"
+          test -f "$APP/BLM"
+          file "$APP/BLM" | tee /tmp/blm-file.txt
+          grep -q "Mach-O" /tmp/blm-file.txt
+          grep -q "arm64" /tmp/blm-file.txt
+          test -f "$APP/Assets.car"
+          rm -rf Payload BLM-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP" Payload/
+          /usr/bin/zip -r BLM-unsigned.ipa Payload
+          unzip -l BLM-unsigned.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLM-unsigned-ipa
+          path: BLM-unsigned.ipa
+          if-no-files-found: error
+
+      - name: Upload release logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-logs
+          path: |
+            build-release.log
+            resolve-release.log
