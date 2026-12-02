@@ -46,7 +46,7 @@ jobs:
 
       - name: Check bundle ID and display name
         run: |
-          APP=$(find ~/Library/Developer/Xcode/DerivedData -name "BLM.app" -maxdepth 4 | head -n 1)
+          APP=$(find ~/Library/Developer/Xcode/DerivedData -name "BLM.app" -maxdepth 6 | head -n 1)
           echo "Built app: $APP"
           test -n "$APP"
           BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
