@@ -85,6 +85,15 @@ struct SettingsView: View {
                     Text("Privacy")
                 }
 
+
+                Section("Preview and feedback") {
+                    Text("BLM is an early preview. Bugs, crashes, missing features, and unexpected results are possible. Keep backups of important work and report problems as soon as you encounter them.")
+                        .font(.system(size: 13))
+                    Link(destination: URL(string: "https://github.com/z44hh8wjsn-dev/BLM/issues/new?template=bug_report.md")!) {
+                        Label("Report a bug", systemImage: "ladybug")
+                    }
+                }
+
                 Section {
                     LabeledContent("Version", value: Self.version)
                     LabeledContent("Build", value: Self.build)
