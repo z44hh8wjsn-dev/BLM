@@ -6,7 +6,7 @@ struct AssistantOrb: View {
 
     var mode: Mode = .idle
     var size: CGFloat = 120
-    var accent: Color = .cyan
+    var accent: Color = .white
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var breathing = false
@@ -31,7 +31,7 @@ struct AssistantOrb: View {
 
             Circle()
                 .strokeBorder(
-                    AngularGradient(colors: [accent, .white.opacity(0.2), .blue.opacity(0.6), accent], center: .center),
+                    AngularGradient(colors: [accent, .white.opacity(0.18), .white.opacity(0.55), accent], center: .center),
                     lineWidth: 1.5)
                 .frame(width: size * 1.12, height: size * 1.12)
                 .rotationEffect(.degrees(spin ? 360 : 0))

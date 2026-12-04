@@ -20,6 +20,7 @@ final class SpeechService: NSObject, ObservableObject {
 
     @Published private(set) var isListening = false
     @Published private(set) var isSpeaking = false
+    @Published private(set) var inputLevel: CGFloat = 0
     @Published private(set) var transcript = ""
     @Published var errorMessage: String?
 
@@ -69,8 +70,22 @@ final class SpeechService: NSObject, ObservableObject {
             let input = audioEngine.inputNode
             let format = input.outputFormat(forBus: 0)
             input.removeTap(onBus: 0)
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
                 request.append(buffer)
+                guard let channel = buffer.floatChannelData?.pointee else { return }
+                let count = Int(buffer.frameLength)
+                guard count > 0 else { return }
+                var sum: Float = 0
+                for index in 0..<count {
+                    let sample = channel[index]
+                    sum += sample * sample
+                }
+                let rms = sqrt(sum / Float(count))
+                let normalized = CGFloat(min(1, max(0, (20 * log10(max(rms, 0.000_01)) + 55) / 55)))
+                Task { @MainActor in
+                    guard let self, self.isListening || self.audioEngine.isRunning else { return }
+                    self.inputLevel = max(normalized, self.inputLevel * 0.72)
+                }
             }
             audioEngine.prepare()
             try audioEngine.start()
@@ -100,6 +115,7 @@ final class SpeechService: NSObject, ObservableObject {
         audioEngine.inputNode.removeTap(onBus: 0)
         request?.endAudio()
         isListening = false
+        inputLevel = 0
         Haptics.tap()
     }
 

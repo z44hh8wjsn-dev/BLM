@@ -43,7 +43,7 @@ final class AppSettings: ObservableObject {
 
     init() {
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .dark
-        accent = Accent(rawValue: defaults.string(forKey: "accent") ?? "") ?? .cyan
+        accent = Accent(rawValue: defaults.string(forKey: "accent") ?? "") ?? .silver
         reduceAnimations = defaults.bool(forKey: "reduceAnimations")
         temperature = defaults.object(forKey: "temperature") as? Double ?? 0.7
         maxTokens = defaults.object(forKey: "maxTokens") as? Int ?? 1024

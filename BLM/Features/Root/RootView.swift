@@ -42,16 +42,21 @@ struct RootView: View {
                 SidebarView(width: drawerWidth)
                     .frame(width: drawerWidth)
                     .frame(maxHeight: .infinity)
-                    .background(Color(red: 0.03, green: 0.03, blue: 0.04).ignoresSafeArea())
+                    .background(.ultraThinMaterial)
+                    .overlay(alignment: .trailing) { Rectangle().fill(.white.opacity(0.10)).frame(width: 1) }
                     .shadow(color: .black.opacity(0.5), radius: 30, x: 8, y: 0)
                     .offset(x: router.isSidebarOpen ? min(0, dragOffset) : -drawerWidth - 30)
-                    .gesture(
-                        DragGesture(minimumDistance: 10)
-                            .onChanged { dragOffset = min(0, $0.translation.width) }
+                    .simultaneousGesture(
+                        DragGesture(minimumDistance: 24, coordinateSpace: .local)
+                            .onChanged { value in
+                                guard abs(value.translation.width) > abs(value.translation.height) else { return }
+                                dragOffset = min(0, value.translation.width)
+                            }
                             .onEnded { value in
                                 if value.translation.width < -70 { router.closeSidebar() }
                                 dragOffset = 0
                             })
+                    .zIndex(2)
             }
             .animation(.spring(response: 0.42, dampingFraction: 0.86), value: router.isSidebarOpen)
         }

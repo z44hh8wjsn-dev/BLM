@@ -37,9 +37,14 @@ struct VoiceView: View {
                            subtitle: "Speak, and BLM answers with your selected local model.")
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                AssistantOrb(mode: orbMode, size: 170, accent: settings.accent.color)
-                    .padding(.vertical, 10)
+                AssistantOrb(mode: orbMode, size: 150, accent: .white)
+                    .padding(.top, 8)
                     .animation(.spring(response: 0.4, dampingFraction: 0.8), value: orbMode)
+
+                MicrophoneWaveform(level: speech.inputLevel, active: speech.isListening)
+                    .frame(height: 76)
+                    .padding(.horizontal, 28)
+                    .accessibilityLabel(speech.isListening ? "Microphone audio waveform" : "Microphone inactive")
 
                 Text(statusText)
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.6))
@@ -127,15 +132,15 @@ struct VoiceView: View {
         } label: {
             ZStack {
                 Circle()
-                    .strokeBorder(speech.isListening ? Color.red.opacity(0.6) : settings.accent.color.opacity(0.4), lineWidth: 2)
+                    .strokeBorder(Color.white.opacity(speech.isListening ? 0.75 : 0.25), lineWidth: 1.5)
                     .frame(width: 96, height: 96)
                     .scaleEffect(speech.isListening ? 1.12 : 1)
                     .animation(speech.isListening ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : .default, value: speech.isListening)
                 Circle()
-                    .fill(speech.isListening ? Color.red : settings.accent.color)
+                    .fill(Color.white)
                     .frame(width: 72, height: 72)
                     .overlay(Image(systemName: speech.isListening ? "stop.fill" : "mic.fill")
-                        .font(.system(size: 24, weight: .bold)).foregroundStyle(.black))
+                        .font(.system(size: 24, weight: .medium)).foregroundStyle(.black))
             }
         }
         .buttonStyle(PressableButtonStyle())
@@ -154,5 +159,33 @@ struct VoiceView: View {
             voiceConversationID = id
         }
         generation.send(text, attachments: [], in: id)
+    }
+}
+
+
+/// A restrained, single-colour waveform driven by the live microphone RMS level.
+private struct MicrophoneWaveform: View {
+    let level: CGFloat
+    let active: Bool
+
+    var body: some View {
+        GeometryReader { proxy in
+            let count = 41
+            HStack(spacing: 3) {
+                ForEach(0..<count, id: \.self) { index in
+                    let position = CGFloat(index) / CGFloat(count - 1)
+                    let envelope = pow(max(0, 1 - abs(position - 0.5) * 1.85), 1.25)
+                    let detail = abs(sin(CGFloat(index) * 1.73) * 0.22 + cos(CGFloat(index) * 0.61) * 0.13)
+                    Capsule()
+                        .fill(Color.white.opacity(active ? 0.96 : 0.34))
+                        .frame(width: max(2, (proxy.size.width - CGFloat(count - 1) * 3) / CGFloat(count)),
+                               height: active ? max(3, 4 + envelope * (8 + level * 54) * (0.55 + detail)) : 3)
+                        .frame(maxHeight: .infinity)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .animation(.easeOut(duration: 0.09), value: level)
+            .animation(.easeInOut(duration: 0.25), value: active)
+        }
     }
 }

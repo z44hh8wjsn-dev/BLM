@@ -22,7 +22,7 @@ struct GlassPanel<Content: View>: View {
 /// Near-black base with a slowly drifting blue-violet glow and a halftone dot field at the bottom,
 /// matching the chat backdrop in the reference recordings.
 struct AmbientBackground: View {
-    var accent: Color = .cyan
+    var accent: Color = .white
     @State private var drift = false
 
     var body: some View {
@@ -31,12 +31,12 @@ struct AmbientBackground: View {
             RadialGradient(colors: [accent.opacity(0.16), .clear], center: .topTrailing,
                            startRadius: 5, endRadius: 620)
                 .scaleEffect(drift ? 1.08 : 0.94)
-            RadialGradient(colors: [Color(red: 0.42, green: 0.36, blue: 1.0).opacity(0.26), .clear],
+            RadialGradient(colors: [Color.white.opacity(0.10), .clear],
                            center: .bottom, startRadius: 5, endRadius: 720)
                 .scaleEffect(drift ? 0.96 : 1.06)
             VStack {
                 Spacer()
-                HalftoneDots(color: Color(red: 0.62, green: 0.56, blue: 1.0))
+                HalftoneDots(color: .white.opacity(0.55))
                     .frame(height: 420)
             }
         }
