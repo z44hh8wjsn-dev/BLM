@@ -144,6 +144,14 @@ Additional known limitations:
 
 For the detailed implementation notes, compile risks, and verification checklist, read [BUILD-REPORT.md](BUILD-REPORT.md).
 
+## Contributors
+
+- Claude
+- ChatGPT
+- Gemini
+
+These AI assistants are credited for contributing to the development of BLM.
+
 ## Contributing
 
 Bug reports, reproducible test cases, and focused pull requests are welcome. Please include:
