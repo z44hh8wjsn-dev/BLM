@@ -166,3 +166,12 @@ Please distinguish verified behaviour from assumptions, especially for model com
 ---
 
 **BLM** — local intelligence, on your iPad.
+
+
+## Early preview and bug reports
+
+BLM is an early preview. Bugs, crashes, missing features, and unexpected results are possible. Keep backups of important work while testing, and report problems as soon as they occur using the in-app **Report a bug** link or the [GitHub bug report form](https://github.com/z44hh8wjsn-dev/BLM/issues/new?template=bug_report.md).
+
+## Publishing an IPA
+
+Push a version tag such as `v1.0.1` to run the iOS build, simulator tests, and unsigned IPA packaging workflow. If the build and test jobs pass, GitHub Actions publishes the IPA as a prerelease asset. The published IPA is unsigned and must be signed before installation.
