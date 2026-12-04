@@ -5,7 +5,6 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var settings: AppSettings
-    @State private var dragOffset: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -20,10 +19,14 @@ struct RootView: View {
                 }
 
                 if router.isSidebarOpen {
-                    Color.black.opacity(0.42)
-                        .ignoresSafeArea()
-                        .transition(.opacity)
-                        .onTapGesture { router.closeSidebar() }
+                    Button { router.closeSidebar() } label: {
+                        Color.black.opacity(0.42)
+                            .ignoresSafeArea()
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close sidebar")
+                    .transition(.opacity)
                 }
 
                 if !router.isSidebarOpen {
@@ -46,17 +49,11 @@ struct RootView: View {
                     .background(.ultraThinMaterial)
                     .overlay(alignment: .trailing) { Rectangle().fill(.white.opacity(0.10)).frame(width: 1) }
                     .shadow(color: .black.opacity(0.35), radius: 18, x: 6, y: 0)
-                    .offset(x: router.isSidebarOpen ? min(0, dragOffset) : -drawerWidth - 30)
-                    .simultaneousGesture(
-                        DragGesture(minimumDistance: 24, coordinateSpace: .local)
-                            .onChanged { value in
-                                guard abs(value.translation.width) > abs(value.translation.height) else { return }
-                                dragOffset = min(0, value.translation.width)
-                            }
-                            .onEnded { value in
-                                if value.translation.width < -70 { router.closeSidebar() }
-                                dragOffset = 0
-                            })
+                    .offset(x: router.isSidebarOpen ? 0 : -drawerWidth - 30)
+                    // Keep the off-screen drawer out of the hit-testing and accessibility trees.
+                    // No drag recognizer is attached to the interactive menu: buttons stay reliable.
+                    .allowsHitTesting(router.isSidebarOpen)
+                    .accessibilityHidden(!router.isSidebarOpen)
                     .zIndex(2)
             }
             .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: router.isSidebarOpen)
@@ -80,7 +77,7 @@ struct RootView: View {
             }
         }
         .transition(.opacity.combined(with: .scale(scale: 0.99)))
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: router.section)
+        .animation(reduceMotion || settings.reduceAnimations ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: router.section)
     }
 
     private var topBar: some View {
