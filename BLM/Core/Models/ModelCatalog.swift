@@ -17,6 +17,33 @@ struct ModelDefinition: Identifiable, Hashable, Codable, Sendable {
     var modelType: String
     var isBuiltIn: Bool
     var supportsVision: Bool = false
+    /// "MLX" when nil. "GGUF" entries are listed but cannot run until a llama.cpp backend is bundled.
+    var sourceFormat: String? = nil
+
+    enum RuntimeStatus: Equatable {
+        case ready
+        case checkAfterDownload
+        case unsupported(String)
+    }
+
+    /// Whether this build can run the model. Search results cannot be checked until their files exist.
+    var runtimeStatus: RuntimeStatus {
+        if sourceFormat == "GGUF" {
+            return .unsupported("GGUF files run on llama.cpp, which this build does not include yet.")
+        }
+        if modelType.isEmpty { return .checkAfterDownload }
+        if ModelDefinition.supportedModelTypes.contains(modelType) { return .ready }
+        return .unsupported("The \(modelType) architecture is not supported by the bundled MLX backend.")
+    }
+
+    /// True unless the runtime status says this build cannot run the model.
+    var isRunnableHere: Bool {
+        if case .unsupported = runtimeStatus { return false }
+        return true
+    }
+
+    /// False when the size is not known yet. Size-based checks are skipped in that case.
+    var sizeKnown: Bool { downloadSizeGB > 0 }
 
     /// Capabilities this build can actually use. Vision is only listed when a vision backend is bundled.
     var capabilityLabels: [String] {
@@ -43,7 +70,7 @@ extension ModelDefinition {
     /// A model is only run as a vision model when its config.json also declares vision_config.
     static let visionModelTypes: Set<String> = ["qwen2_vl", "qwen2_5_vl", "qwen3_vl", "smolvlm", "gemma3", "idefics3", "lfm2_vl"]
 
-    static let supportedModelTypes: Set<String> = Set(["llama", "gemma3_text", "gemma3", "qwen2", "qwen3"]).union(visionModelTypes)
+    static let supportedModelTypes: Set<String> = ["llama", "gemma3_text", "gemma3", "qwen2", "qwen3"].union(visionModelTypes)
 
     static let builtIn: [ModelDefinition] = [
         ModelDefinition(

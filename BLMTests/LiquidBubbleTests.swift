@@ -1,4 +1,5 @@
 import XCTest
+@testable import BLM
 
 final class LiquidBubbleTests: XCTestCase {
     func testAmplitudeStaysWithinCapWhileLoud() {

@@ -6,7 +6,7 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    SWIFT_VERSION: "5.0"
+    SWIFT_VERSION: "5.10"
     SWIFT_EMIT_LOC_STRINGS: YES
     TARGETED_DEVICE_FAMILY: "2"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
@@ -55,22 +55,10 @@ targets:
   BLMTests:
     type: bundle.unit-test
     platform: iOS
-    # Logic-test bundle: compiles the dependency-free sources directly and does
-    # NOT link the app target. The app's MLX/Metal frameworks abort at load on the
-    # iOS simulator, which crashes an app-hosted test runner before any test runs.
     sources:
       - path: BLMTests
-      - path: BLM/Core/Generation/PromptBuilder.swift
-      - path: BLM/Core/Storage/ConversationStore.swift
-      - path: BLM/Core/Storage/AppPaths.swift
-      - path: BLM/Core/Device/DeviceProfile.swift
-      - path: BLM/Core/Models/ModelCatalog.swift
-      - path: BLM/Core/Models/ModelValidation.swift
-      - path: BLM/Components/Animations/LiquidBubble.swift
-      - path: BLM/Core/Documents/DocumentChunker.swift
-      - path: BLM/Core/Documents/DocumentExtractor.swift
-      - path: BLM/Core/Documents/FileExport.swift
-      - path: BLM/Components/DesignSystem/Theme.swift
+    dependencies:
+      - target: BLM
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

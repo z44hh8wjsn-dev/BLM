@@ -132,3 +132,21 @@ Implemented:
 Unchanged: the voice bubble core (LiquidBubble), button press style, message transitions, model progress bars.
 
 Not verified: compilation, visual result on device, frame rate, battery.
+
+## Model search and download pass
+
+Implemented:
+- Hugging Face search (HubSearch): MLX and GGUF sources, sorted by downloads, with a debounced query.
+  Sends only the search text and format filter. Respects local-only mode.
+- Results show size when the index reports file sizes; otherwise "Size unknown". Unknown sizes are never
+  classified as usable.
+- Runtime status: GGUF is listed but marked not runnable (no llama.cpp backend). MLX results are checked
+  after download, including the architecture and vision configuration.
+- Warnings: storage (free space vs. the same allowance the download check uses) and runtime memory
+  (vs. the device estimate). Shown on cards and in the download panel.
+- Download session on the detail page: progress with bytes, cancel, retry, and a reason when a download is not offered.
+- Filters: Usable (default), Recommended, Tight Fit, Unusable, All. Applied to the library.
+- Installed search results persist between launches. Unsaved search results are not kept.
+
+Not verified: the live Hugging Face response format (huggingface.co is not reachable from this environment),
+size reporting in the index, compilation, and on-device behaviour. Tests use fixed sample data.

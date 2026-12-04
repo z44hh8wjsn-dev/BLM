@@ -1,22 +1,75 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct ModelsView: View {
     @EnvironmentObject private var models: ModelManager
-    @EnvironmentObject private var settings: AppSettings
     @State private var device = DeviceProfile.current()
+    @State private var source: SourceChoice = .library
     @State private var query = ""
+    @State private var fitFilter: FitFilter = .usable
+    @State private var hubResults: [ModelDefinition] = []
+    @State private var hubStatus: HubStatus = .idle
     @State private var showImporter = false
     @State private var importError: String?
     @State private var pendingDelete: ModelDefinition?
 
-    private var filtered: [ModelDefinition] {
+    enum SourceChoice: String, CaseIterable, Identifiable {
+        case library = "Library"
+        case mlx = "MLX"
+        case gguf = "GGUF"
+
+        var id: String { rawValue }
+
+        var format: HubSearch.Format? {
+            switch self {
+            case .library: return nil
+            case .mlx: return .mlx
+            case .gguf: return .gguf
+            }
+        }
+    }
+
+    enum FitFilter: String, CaseIterable, Identifiable {
+        case usable = "Usable"
+        case recommended = "Recommended"
+        case tight = "Tight Fit"
+        case unusable = "Unusable"
+        case all = "All"
+
+        var id: String { rawValue }
+
+        func includes(_ model: ModelDefinition, device: DeviceProfile) -> Bool {
+            let fit = device.fit(for: model)
+            var runnable = true
+            if case .unsupported = model.runtimeStatus { runnable = false }
+            switch self {
+            case .usable: return runnable && (fit == .comfortable || fit == .tight)
+            case .recommended: return runnable && fit == .comfortable
+            case .tight: return runnable && fit == .tight
+            case .unusable: return !runnable || fit == .notRecommended
+            case .all: return true
+            }
+        }
+    }
+
+    enum HubStatus: Equatable {
+        case idle
+        case loading
+        case loaded(Int)
+        case failed(String)
+        case offline
+    }
+
+    /// Changing source or query restarts the search task.
+    private var searchKey: String { "\(source.rawValue)|\(query)" }
+
+    private var libraryList: [ModelDefinition] {
         let needle = query.trimmingCharacters(in: .whitespaces)
-        guard !needle.isEmpty else { return models.models }
-        return models.models.filter {
-            $0.name.localizedCaseInsensitiveContains(needle)
-                || $0.publisher.localizedCaseInsensitiveContains(needle)
-                || $0.parameterCount.localizedCaseInsensitiveContains(needle)
+        return models.models.filter { model in
+            fitFilter.includes(model, device: device)
+                && (needle.isEmpty
+                    || model.name.localizedCaseInsensitiveContains(needle)
+                    || model.publisher.localizedCaseInsensitiveContains(needle)
+                    || model.parameterCount.localizedCaseInsensitiveContains(needle))
         }
     }
 
@@ -25,34 +78,21 @@ struct ModelsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     PageHeader(eyebrow: "Local model library", title: "Models",
-                               subtitle: "Downloads come from Hugging Face. Once installed, models run fully offline.")
+                               subtitle: "Search Hugging Face for MLX or GGUF models, or use the ones already on this iPad.")
                     recommendations
-                    searchAndImport
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Text("AVAILABLE MODELS").font(.system(size: 10, weight: .bold)).tracking(1.7)
-                                .foregroundStyle(.white.opacity(0.42))
-                            Spacer()
-                            Text("\(models.installedIDs.count) INSTALLED")
-                                .font(.system(size: 9, weight: .bold)).foregroundStyle(settings.accent.color)
-                        }
-                        if filtered.isEmpty {
-                            Text("No models match “\(query)”.").font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
-                        }
-                        ForEach(filtered) { model in
-                            modelCard(model)
-                                .transition(.opacity.combined(with: .move(edge: .bottom)))
-                        }
-                    }
-                    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: filtered.map(\.id))
-                    Text("Model sizes are estimates until a download completes. Check each model’s license on its page before use.")
+                    sourcePicker
+                    searchRow
+                    if source == .library { fitFilterBar }
+                    results
+                    Text("Searches go to huggingface.co with only the search text and format. Downloads come from Hugging Face. Compatibility for search results is checked after download.")
                         .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
                 }
                 .padding(28)
             }
             .navigationDestination(for: ModelDefinition.self) { model in
-                ModelDetailView(modelID: model.id)
+                ModelDetailView(modelID: model.id, fallback: model)
             }
+            .task(id: searchKey) { await runHubSearch() }
             .fileImporter(isPresented: $showImporter, allowedContentTypes: [.folder]) { result in
                 switch result {
                 case .success(let url):
@@ -76,11 +116,48 @@ struct ModelsView: View {
         }
     }
 
+    // MARK: - Search
+
+    private func runHubSearch() async {
+        guard let format = source.format else {
+            hubResults = []
+            hubStatus = .idle
+            return
+        }
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        guard !models.localOnlyMode else {
+            hubResults = []
+            hubStatus = .offline
+            return
+        }
+        guard needle.count >= 2 else {
+            hubResults = []
+            hubStatus = .idle
+            return
+        }
+        hubStatus = .loading
+        // Debounce: when the query changes, this task is cancelled before the request is sent.
+        try? await Task.sleep(for: .milliseconds(450))
+        guard !Task.isCancelled else { return }
+        do {
+            let summaries = try await HubSearch.search(needle, format: format)
+            guard !Task.isCancelled else { return }
+            hubResults = summaries.map(ModelDefinition.fromHub)
+            hubStatus = .loaded(hubResults.count)
+        } catch {
+            guard !Task.isCancelled else { return }
+            hubResults = []
+            hubStatus = .failed(error.localizedDescription)
+        }
+    }
+
+    // MARK: - Layout
+
     private var recommendations: some View {
         GlassPanel {
             VStack(alignment: .leading, spacing: 14) {
                 HStack {
-                    Image(systemName: "cpu").font(.system(size: 20)).foregroundStyle(settings.accent.color)
+                    Image(systemName: "cpu").font(.system(size: 20)).foregroundStyle(Palette.silver)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Recommended for this iPad").font(.system(size: 14, weight: .semibold))
                         Text("\(device.machineIdentifier) · \(String(format: "%.0f", device.physicalMemoryGB)) GB RAM · heuristic estimates")
@@ -106,24 +183,135 @@ struct ModelsView: View {
         }
     }
 
-    private var searchAndImport: some View {
+    private var sourcePicker: some View {
+        Picker("Source", selection: $source) {
+            ForEach(SourceChoice.allCases) { choice in
+                Text(choice.rawValue).tag(choice)
+            }
+        }
+        .pickerStyle(.segmented)
+    }
+
+    private var searchRow: some View {
         HStack(spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.4))
-                TextField("Search models", text: $query)
-                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField(source == .library ? "Search installed and built-in models" : "Search Hugging Face \(source.rawValue) models",
+                          text: $query)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .submitLabel(.search)
+                if !query.isEmpty {
+                    Button { query = "" } label: {
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.white.opacity(0.35))
+                    }
+                    .buttonStyle(.plain)
+                }
             }
             .padding(12)
-            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .liquidGlass(cornerRadius: 14)
             Button { showImporter = true } label: {
-                Label("Import folder", systemImage: "folder.badge.plus")
+                Label("Import", systemImage: "folder.badge.plus")
                     .font(.system(size: 13, weight: .semibold))
                     .padding(.horizontal, 14).padding(.vertical, 12)
-                    .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                    .liquidGlass(cornerRadius: 14)
             }
             .buttonStyle(PressableButtonStyle())
         }
     }
+
+    private var fitFilterBar: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(FitFilter.allCases) { option in
+                    Button {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { fitFilter = option }
+                    } label: {
+                        Text(option.rawValue)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(fitFilter == option ? Color.black : Color.white.opacity(0.75))
+                            .padding(.horizontal, 12).padding(.vertical, 7)
+                            .background(fitFilter == option ? Color.white : Color.white.opacity(0.08), in: Capsule())
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var results: some View {
+        if let format = source.format {
+            hubSection(format)
+        } else {
+            librarySection
+        }
+    }
+
+    private var librarySection: some View {
+        let list = libraryList
+        return VStack(alignment: .leading, spacing: 12) {
+            sectionHeader("Available models", trailing: "\(models.installedIDs.count) installed")
+            if list.isEmpty {
+                hint("No models match these filters.")
+            }
+            ForEach(list) { model in
+                modelCard(model).transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: list.map(\.id))
+    }
+
+    @ViewBuilder
+    private func hubSection(_ format: HubSearch.Format) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            sectionHeader("Hugging Face · \(format.rawValue)", trailing: "")
+            switch hubStatus {
+            case .idle:
+                hint("Type at least two letters. Results are sorted by downloads.")
+            case .loading:
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    Text("Searching…").font(.system(size: 12)).foregroundStyle(Palette.secondaryText)
+                }
+            case .loaded(let count):
+                if count == 0 {
+                    hint("No \(format.rawValue) models matched “\(query)”.")
+                } else {
+                    ForEach(hubResults) { model in
+                        modelCard(model).transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+                }
+            case .failed(let message):
+                VStack(alignment: .leading, spacing: 10) {
+                    hint(message)
+                    Button("Try again") { Task { await runHubSearch() } }
+                        .font(.system(size: 12, weight: .semibold))
+                }
+            case .offline:
+                hint("Search is off in local-only mode. Turn it off in Settings to search Hugging Face.")
+            }
+        }
+        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: hubResults.map(\.id))
+    }
+
+    private func sectionHeader(_ title: String, trailing: String) -> some View {
+        HStack {
+            Text(title.uppercased()).font(.system(size: 10, weight: .bold)).tracking(1.6)
+                .foregroundStyle(.white.opacity(0.42))
+            Spacer()
+            if !trailing.isEmpty {
+                Text(trailing.uppercased()).font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.secondaryText)
+            }
+        }
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text).font(.system(size: 13)).foregroundStyle(.white.opacity(0.45))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    // MARK: - Cards
 
     private func modelCard(_ model: ModelDefinition) -> some View {
         GlassPanel {
@@ -138,21 +326,34 @@ struct ModelsView: View {
                     .buttonStyle(.plain)
                     Spacer()
                     if models.selectedModelID == model.id {
-                        badge("IN USE", color: settings.accent.color)
+                        badge("IN USE")
                     }
                 }
                 Text(model.summary).font(.system(size: 12)).foregroundStyle(.white.opacity(0.55))
-                HStack(spacing: 7) {
-                    chip(model.parameterCount)
-                    chip(model.quantization)
-                    chip(model.sizeLabel)
-                    chip(fitLabel(model))
-                    if !model.isBuiltIn { chip("Imported") }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 7) {
+                        chip(model.parameterCount)
+                        chip(model.quantization)
+                        chip(model.sizeKnown ? model.sizeLabel : "Size unknown")
+                        chip(device.fit(for: model).label)
+                        chip(model.sourceFormat ?? "MLX")
+                        if !model.isBuiltIn { chip("Imported") }
+                    }
+                }
+                ForEach(warnings(for: model), id: \.self) { warning in
+                    Label(warning, systemImage: "exclamationmark.triangle")
+                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.75))
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 actions(model)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func warnings(for model: ModelDefinition) -> [String] {
+        guard !models.isInstalled(model) else { return [] }
+        return [device.storageWarning(for: model), device.memoryWarning(for: model)].compactMap { $0 }
     }
 
     @ViewBuilder
@@ -161,8 +362,8 @@ struct ModelsView: View {
         case .downloading(let fraction):
             VStack(alignment: .leading, spacing: 8) {
                 ProgressView(value: fraction)
-                    .tint(settings.accent.color)
-                    .animation(.easeOut(duration: 0.2), value: fraction)
+                    .tint(Palette.frost)
+                    .animation(.easeOut(duration: 0.25), value: fraction)
                 HStack {
                     Text("Downloading model files…").font(.system(size: 10)).foregroundStyle(.white.opacity(0.55))
                     Spacer()
@@ -192,47 +393,51 @@ struct ModelsView: View {
             }
         case .failed(let message):
             VStack(alignment: .leading, spacing: 8) {
-                Text(message).font(.system(size: 11)).foregroundStyle(.red.opacity(0.9))
-                if model.repo != nil {
+                Text(message).font(.system(size: 11)).foregroundStyle(.white.opacity(0.75))
+                if model.repo != nil, model.isRunnableHere {
                     Button { models.download(model) } label: {
                         Label("Retry download", systemImage: "arrow.clockwise").font(.system(size: 12, weight: .semibold))
                     }
                 }
             }
         case .notInstalled:
-            if model.repo != nil {
-                Button { models.download(model) } label: {
-                    HStack {
-                        Image(systemName: "arrow.down.circle.fill")
-                        Text("Download model")
-                        Spacer()
-                        Text(model.sizeLabel).foregroundStyle(.white.opacity(0.55))
+            switch model.runtimeStatus {
+            case .unsupported(let reason):
+                Text(reason).font(.system(size: 11)).foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            case .ready, .checkAfterDownload:
+                if model.repo != nil {
+                    Button { models.download(model) } label: {
+                        HStack {
+                            Image(systemName: "arrow.down.circle.fill")
+                            Text("Download model")
+                            Spacer()
+                            Text(model.sizeKnown ? model.sizeLabel : "Size unknown")
+                                .foregroundStyle(.white.opacity(0.55))
+                        }
+                        .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
+                        .padding(12)
+                        .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
-                    .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
-                    .padding(12)
-                    .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .buttonStyle(PressableButtonStyle())
+                } else {
+                    Text("Imported model files were removed. Delete this entry or import again.")
+                        .font(.system(size: 11)).foregroundStyle(Palette.secondaryText)
                 }
-                .buttonStyle(PressableButtonStyle())
-            } else {
-                Text("Imported model files were removed. Delete this entry or import again.")
-                    .font(.system(size: 11)).foregroundStyle(Palette.secondaryText)
             }
         }
     }
 
-    private func fitLabel(_ model: ModelDefinition) -> String {
-        device.fit(for: model).label
-    }
-
     private func chip(_ value: String) -> some View {
         Text(value).font(.system(size: 9, weight: .medium)).foregroundStyle(.white.opacity(0.62))
+            .lineLimit(1)
             .padding(.horizontal, 8).padding(.vertical, 5)
             .background(.white.opacity(0.07), in: Capsule())
     }
 
-    private func badge(_ text: String, color: Color) -> some View {
+    private func badge(_ text: String) -> some View {
         Text(text).font(.system(size: 8, weight: .heavy)).tracking(1)
-            .foregroundStyle(color).padding(.horizontal, 8).padding(.vertical, 5)
-            .background(color.opacity(0.14), in: Capsule())
+            .foregroundStyle(.black).padding(.horizontal, 8).padding(.vertical, 5)
+            .background(Palette.frost, in: Capsule())
     }
 }

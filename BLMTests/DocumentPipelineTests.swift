@@ -1,4 +1,5 @@
 import XCTest
+@testable import BLM
 
 /// Tests for the parts of the document pipeline that do not need a device, a model, or real files.
 final class DocumentPipelineTests: XCTestCase {
