@@ -43,7 +43,7 @@ extension ModelDefinition {
     /// A model is only run as a vision model when its config.json also declares vision_config.
     static let visionModelTypes: Set<String> = ["qwen2_vl", "qwen2_5_vl", "qwen3_vl", "smolvlm", "gemma3", "idefics3", "lfm2_vl"]
 
-    static let supportedModelTypes: Set<String> = ["llama", "gemma3_text", "gemma3", "qwen2", "qwen3"].union(visionModelTypes)
+    static let supportedModelTypes: Set<String> = Set(["llama", "gemma3_text", "gemma3", "qwen2", "qwen3"]).union(visionModelTypes)
 
     static let builtIn: [ModelDefinition] = [
         ModelDefinition(
