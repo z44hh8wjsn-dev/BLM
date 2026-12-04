@@ -199,3 +199,22 @@ jobs:
           path: |
             build-release.log
             resolve-release.log
+
+      - name: Publish unsigned IPA to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: BLM ${{ github.ref_name }} (unsigned beta)
+          tag_name: ${{ github.ref_name }}
+          prerelease: true
+          generate_release_notes: true
+          files: BLM-unsigned.ipa
+          body: |
+            **Early beta build — bugs and unexpected behavior are expected.**
+
+            This is an **unsigned IPA**. It must be signed with a valid Apple development certificate/provisioning profile before installation. It is not an App Store-signed release.
+
+            Please report bugs as soon as you encounter them:
+            https://github.com/z44hh8wjsn-dev/BLM/issues/new?template=bug_report.md
+
+            Build and simulator tests are run by GitHub Actions. A successful CI build does not guarantee correct behavior on every physical iPad.
