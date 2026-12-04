@@ -1,89 +1,160 @@
-# BLM — on-device AI for iPad
+# BLM
 
-Native SwiftUI app for iPadOS. Replies are generated on the iPad by an MLX model that you download (or import) and keep on the device.
+**A private, on-device AI assistant for iPad.**
 
-- Bundle ID: `com.BLM.app`
-- Display name: BLM
-- Deployment target: iPadOS 17.0
-- Device target: iPad (iPad A16 / 6 GB RAM is the design baseline)
+BLM runs language and vision-language models locally on your iPad using Apple's MLX ecosystem. Download or import a compatible model, chat with it, ask questions about images, and work with documents — without sending your conversations to a third-party AI API.
 
-**Status: source complete, NOT yet compiled or run.** This project was written in an environment without Xcode. See `BUILD-REPORT.md` for exactly what has and hasn't been verified.
+> **Project status:** Active development. The source has not yet been compiled or tested on a physical iPad. See [BUILD-REPORT.md](BUILD-REPORT.md) for the exact verification status and known limitations.
 
-## Requirements
+## What BLM can do
 
-- macOS 15 or later with **Xcode 26 or later**. `mlx-swift-lm` 3.x declares Swift tools 6.2, so older Xcode versions cannot resolve it.
-- An Apple Developer account for signing on a physical device.
-- An iPad for real testing. The iOS Simulator cannot run MLX models reliably.
-- XcodeGen, to generate the Xcode project from `project.yml`:
+- **On-device AI chat** — stream responses from a locally installed MLX model.
+- **Image understanding** — attach images and use supported vision-language models.
+- **Model library** — browse built-in models, search Hugging Face for MLX and GGUF repositories, and filter by estimated device fit.
+- **Model management** — download, import, validate, select, cancel, retry, and delete model files.
+- **Device-aware recommendations** — estimate memory and storage fit before downloading. These are estimates, not guarantees.
+- **Document understanding** — extract and ask questions about supported documents and files.
+- **Conversation library** — save, search, rename, and delete conversations.
+- **Voice interface** — speech input and spoken responses, with a custom animated LiquidBubble visualizer.
+- **Export** — save supported outputs as PDF, TXT, Markdown, CSV, or JSON.
+- **Privacy controls** — Local-only mode disables Hugging Face search and downloads.
 
-  ```bash
-  brew install xcodegen
-  ```
+## Screens and experience
 
-## Open and run
+BLM is built as a native SwiftUI iPad app with a restrained monochrome visual system, translucent glass surfaces, subtle motion, and a custom voice visualizer. Layouts are designed to adapt to iPad portrait and landscape.
+
+The app respects Reduce Motion in the animation paths documented in the build report. Final visual polish and interaction behaviour still need to be checked on a real device.
+
+## Models and compatibility
+
+BLM uses the MLX Swift language-model and vision-language runtimes.
+
+| Model family / format | Current status |
+|---|---|
+| Compatible MLX language models | Supported, subject to architecture and memory checks |
+| Compatible MLX vision-language models | Supported when model configuration includes vision components |
+| GGUF search results | Discoverable, but not runnable in this build |
+| Unsupported architectures | Rejected with an explanation |
+
+The built-in catalogue includes compact text models and vision models such as Qwen2-VL 2B and SmolVLM. Model sizes and memory-fit labels are estimates. Always check the model card and available storage before downloading.
+
+Only one model is kept resident at a time. BLM unloads the previous model when switching models, and includes memory-warning handling.
+
+## Device target
+
+- **Platform:** iPadOS
+- **Deployment target:** iPadOS 17.0
+- **Bundle identifier:** `com.BLM.app`
+- **App display name:** BLM
+- **Design baseline:** iPad A16 with 6 GB RAM
+
+The device baseline is a development target, not a promise that every model will fit or run smoothly. Larger models may be slow, exceed available memory, or be unsuitable for a 6 GB device.
+
+## Build requirements
+
+- macOS 15 or later
+- Xcode 26 or later
+- XcodeGen
+- An iPad for real-device testing
+- An Apple Developer account or suitable signing setup for installing on a physical device
+
+The pinned `mlx-swift-lm` dependency uses Swift tools 6.2, which requires a compatible Xcode toolchain.
+
+Install XcodeGen:
 
 ```bash
-cd BLM-project
-xcodegen generate          # creates BLM.xcodeproj from project.yml
+brew install xcodegen
+```
+
+## Build and run
+
+Clone the repository:
+
+```bash
+git clone https://github.com/z44hh8wjsn-dev/BLM.git
+cd BLM
+```
+
+Generate and open the Xcode project:
+
+```bash
+xcodegen generate
 open BLM.xcodeproj
 ```
 
-1. Select the **BLM** target ▸ Signing & Capabilities, and choose your team.
-2. Confirm **Increased Memory Limit** is present (it comes from `BLM/BLM.entitlements`).
-3. Select your iPad as the run destination and press Run.
-4. Xcode will resolve the Swift packages on first build. This can take several minutes.
-5. In the app: **Models ▸ Download** on *Llama 3.2 1B* (about 0.7 GB), then **Use model**, then **Chat**.
+Then:
 
-## Architecture
+1. Select the **BLM** app target.
+2. Open **Signing & Capabilities** and select your development team.
+3. Check the app's entitlements and signing configuration.
+4. Select a physical iPad as the run destination.
+5. Let Xcode resolve the Swift package dependencies.
+6. Build and run the app.
 
-```
+After launch, open **Models**, choose a compatible small model, download it, select **Use model**, and start a conversation.
+
+## Project structure
+
+```text
 BLM/
-├── App/                 BLMApp (dependency wiring, memory-warning hook)
+├── App/                 App entry point and dependency wiring
 ├── Core/
-│   ├── Engine/          InferenceEngine — actor wrapping MLXLLM / MLXLMCommon
-│   ├── Generation/      GenerationService (stream, stop, regenerate), PromptBuilder,
-│   │                    ThinkingFilter, AppSettings, AppRouter
-│   ├── Models/          ModelCatalog, ModelManager (download, import, validate, delete)
-│   ├── Device/          DeviceProfile (hardware + heuristic model fit)
-│   ├── Storage/         ConversationStore (atomic JSON), AppPaths
-│   ├── Documents/       DocumentExtractor (PDF, TXT, Markdown)
-│   └── Voice/           SpeechService (Speech + AVSpeechSynthesizer)
-├── Components/          GlassPanel, AmbientBackground, AssistantOrb, MarkdownText, CodeHighlighter, Haptics
-├── Features/            Root (adaptive sidebar), Home, Chat, Models, Library, AITools, Voice, Settings
-├── Resources/           Assets.xcassets (BLM icon, AppMark, AccentColor)
-└── BLMTests/            Unit tests for logic that runs without a model
+│   ├── Engine/          MLX language and vision inference
+│   ├── Generation/      Streaming, prompts, routing, and settings
+│   ├── Models/          Catalogue, search, download, import, validation
+│   ├── Device/          Hardware profile and model-fit estimates
+│   ├── Storage/         Conversation persistence and app paths
+│   ├── Documents/       File extraction, chunking, and export
+│   └── Voice/           Speech recognition and spoken responses
+├── Components/          Glass surfaces, animation, controls, and shared UI
+├── Features/            Home, Chat, Models, Library, AI Tools, Voice, Settings
+├── Resources/           App assets and visual resources
+└── BLMTests/            Unit tests
 ```
-
-### Inference
-
-`InferenceEngine` uses the current `mlx-swift-lm` API: `LLMModelFactory.shared.loadContainer(from:using:)` for a local folder, and `ChatSession.streamResponse(to:)` for streaming. Each turn sends the full (budget-trimmed) transcript, so the stored conversation is always the source of truth. Only one model is resident at a time. Switching models unloads the previous one first, and a system memory warning unloads the model when no reply is in progress.
-
-### Models
-
-- **Downloads** use `HubClient.downloadSnapshot` from `swift-huggingface`, restricted to `*.safetensors`, JSON, and tokenizer files. Files are copied into `Application Support/BLM/Models/<id>/`, which is excluded from iCloud backup.
-- **Validation** checks for `config.json`, a tokenizer, and `.safetensors` weights. It also checks `model_type` against the architectures this build supports. GGUF folders are rejected with a clear message.
-- **Import** takes a folder from Files through a security-scoped picker, validates it, and copies it into app storage.
-- **Storage check**: a download is refused before it starts if free space is clearly insufficient.
-
-### Recommendations
-
-`DeviceProfile` estimates runtime memory as `download size × 1.2 + 0.5 GB KV allowance + 1.2 GB system/app`. A model is *comfortable* at 60% of physical RAM, *tight* up to 80%, and not recommended above that. These are heuristics, not measurements, and the UI labels them that way.
-
-## Known limitations
-
-| Area | Status |
-|---|---|
-| Vision / image understanding | **Not implemented.** Needs `MLXVLM` plus a vision model and an image picker. The UI does not offer image attachments. |
-| Pause / resume downloads | **Not implemented.** Cancel and retry are supported. Partial-download resume depends on the Hub client; not verified. |
-| Syntax highlighting | Keyword-based highlighter for common languages. Not a full lexer. |
-| Scanned PDFs | Rejected with a message. No OCR. |
-| Speech recognition | Uses Apple's on-device recognition when the language supports it. Otherwise Apple may process audio on its servers, and the app says so. |
-| Context length | History is trimmed by character budget (default 6,000). Full context-window management is not implemented. |
-| Model catalog | Repository IDs are taken from the starter project and from `mlx-swift-lm`'s registry. Confirm each repo exists on Hugging Face before release. |
-| iPad layout | Written for landscape and portrait with `NavigationSplitView`. Not yet checked visually on device. |
 
 ## Privacy
 
-- Replies, conversations, and attached documents are processed on the device.
-- The only network use is downloading a model from `huggingface.co` (blocked in Local-only mode) and, when on-device speech recognition is unavailable, Apple's speech service.
-- The app has no analytics, accounts, or API keys.
+- Model inference and conversation processing are designed to run on the device.
+- Model discovery and downloads use Hugging Face when online search is enabled.
+- Local-only mode disables those Hugging Face network requests.
+- Speech recognition uses Apple's Speech framework; availability and processing behaviour can depend on the language and system configuration.
+- BLM does not require a third-party AI API key or a BLM account.
+
+Review iPadOS permissions and system speech settings before using voice features.
+
+## Known limitations and verification
+
+This repository is still under development. The current source has not been fully compiled or exercised on an iPad in the environment used for the latest source pass.
+
+Examples of work that still needs real-device verification:
+
+- Xcode compilation, package resolution, and unit-test results.
+- Model downloads, loading, image prompts, and long conversations.
+- Actual memory use and performance on the target iPad.
+- Voice capture and playback across supported languages.
+- Document extraction, OCR accuracy, and export formatting.
+- Portrait and landscape layout, sidebar interactions, animation smoothness, and battery use.
+
+Additional known limitations:
+
+- GGUF models can be searched for, but a GGUF inference backend is not bundled.
+- Spreadsheet and presentation formats such as XLSX and PPTX are not supported by the current document pipeline.
+- Scanned-document OCR and some speech features depend on Apple's on-device frameworks and language support.
+- Device-fit and model-size figures are estimates and may differ from real runtime use.
+
+For the detailed implementation notes, compile risks, and verification checklist, read [BUILD-REPORT.md](BUILD-REPORT.md).
+
+## Contributing
+
+Bug reports, reproducible test cases, and focused pull requests are welcome. Please include:
+
+- iPad model and iPadOS version
+- The model being used, if relevant
+- Steps to reproduce
+- The exact error message or relevant log
+
+Please distinguish verified behaviour from assumptions, especially for model compatibility and memory estimates.
+
+---
+
+**BLM** — local intelligence, on your iPad.
