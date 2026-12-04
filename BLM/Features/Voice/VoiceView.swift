@@ -10,6 +10,7 @@ struct VoiceView: View {
 
     @State private var voiceConversationID: UUID?
     @State private var autoSpeak = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var bubbleState: LiquidBubble.Mode {
         if speech.isListening { return .listening }
@@ -103,7 +104,7 @@ struct VoiceView: View {
             }
             .padding(28)
             .frame(maxWidth: .infinity)
-            .animation(.spring(response: 0.35, dampingFraction: 0.85), value: speech.transcript)
+            .animation(reduceMotion || settings.reduceAnimations ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: speech.transcript)
         }
         .onChange(of: generation.isGenerating) { wasGenerating, isGenerating in
             guard wasGenerating, !isGenerating, autoSpeak, let reply = lastReply else { return }
@@ -129,7 +130,7 @@ struct VoiceView: View {
                     .strokeBorder(Color.white.opacity(speech.isListening ? 0.75 : 0.25), lineWidth: 1.5)
                     .frame(width: 96, height: 96)
                     .scaleEffect(speech.isListening ? 1.08 : 1)
-                    .animation(.spring(response: 0.45, dampingFraction: 0.75), value: speech.isListening)
+                    .animation(reduceMotion || settings.reduceAnimations ? nil : .spring(response: 0.45, dampingFraction: 0.75), value: speech.isListening)
                 Circle()
                     .fill(Color.white)
                     .frame(width: 72, height: 72)
