@@ -176,10 +176,12 @@ private struct MicrophoneWaveform: View {
                     let position = CGFloat(index) / CGFloat(count - 1)
                     let envelope = pow(max(0, 1 - abs(position - 0.5) * 1.85), 1.25)
                     let detail = abs(sin(CGFloat(index) * 1.73) * 0.22 + cos(CGFloat(index) * 0.61) * 0.13)
+                    let barWidth: CGFloat = max(2, (proxy.size.width - CGFloat(count - 1) * 3) / CGFloat(count))
+                    let barHeight: CGFloat = active ? max(3, 4 + envelope * (8 + level * 54) * (0.55 + detail)) : 3
+                    let barOpacity: Double = active ? 0.96 : 0.34
                     Capsule()
-                        .fill(Color.white.opacity(active ? 0.96 : 0.34))
-                        .frame(width: max(2, (proxy.size.width - CGFloat(count - 1) * 3) / CGFloat(count)),
-                               height: active ? max(3, 4 + envelope * (8 + level * 54) * (0.55 + detail)) : 3)
+                        .fill(Color.white.opacity(barOpacity))
+                        .frame(width: barWidth, height: barHeight)
                         .frame(maxHeight: .infinity)
                 }
             }
