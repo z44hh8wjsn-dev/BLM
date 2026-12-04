@@ -64,6 +64,7 @@ targets:
       - path: BLM/Core/Device/DeviceProfile.swift
       - path: BLM/Core/Models/ModelCatalog.swift
       - path: BLM/Core/Models/ModelValidation.swift
+      - path: BLM/Components/Animations/LiquidBubble.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

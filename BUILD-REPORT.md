@@ -47,3 +47,16 @@ Linux container. **No Xcode, no Swift toolchain, no iOS SDK, no iPad, and no acc
 ## Items that need macOS / Xcode or a device
 
 Everything under "What was NOT verified". In order of priority: compile, resolve packages, run on iPad, download and load a model, confirm the one-screen generation loop, check memory use under a long conversation, then review layouts in both orientations.
+
+## Voice bubble update (liquid bubble)
+
+- Added `BLM/Components/Animations/LiquidBubble.swift`: Canvas-drawn liquid glass bubble with a
+  harmonic-deformed squircle outline, spectral flowing light, specular highlights and rim.
+  Modes: idle, listening, processing, speaking. Listening deformation is driven by
+  `SpeechService.inputLevel` (microphone RMS). Speaking uses a deterministic pulse, because
+  `AVSpeechSynthesizer` exposes no output level here. Metal is not used.
+- `VoiceView` now uses `LiquidBubble`. `MicrophoneWaveform` (41 bars) has been removed.
+- Added `BLMTests/LiquidBubbleTests.swift` (amplitude cap, return to idle).
+- Syntax: tree-sitter Swift grammar, 0 parse errors in the three changed files.
+- NOT verified: compilation, type checking, test results, frame rate and battery on an iPad A16.
+  Those require the `ios-build.yml` workflow to run on macOS.

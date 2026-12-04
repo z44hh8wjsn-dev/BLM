@@ -11,10 +11,10 @@ struct VoiceView: View {
     @State private var voiceConversationID: UUID?
     @State private var autoSpeak = true
 
-    private var orbMode: AssistantOrb.Mode {
+    private var bubbleState: LiquidBubble.Mode {
         if speech.isListening { return .listening }
         if speech.isSpeaking { return .speaking }
-        if generation.isGenerating { return .working }
+        if generation.isGenerating { return .processing }
         return .idle
     }
 
@@ -37,14 +37,8 @@ struct VoiceView: View {
                            subtitle: "Speak, and BLM answers with your selected local model.")
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                AssistantOrb(mode: orbMode, size: 150, accent: .white)
+                LiquidBubble(state: bubbleState, level: speech.inputLevel, size: 150)
                     .padding(.top, 8)
-                    .animation(.spring(response: 0.4, dampingFraction: 0.8), value: orbMode)
-
-                MicrophoneWaveform(level: speech.inputLevel, active: speech.isListening)
-                    .frame(height: 76)
-                    .padding(.horizontal, 28)
-                    .accessibilityLabel(speech.isListening ? "Microphone audio waveform" : "Microphone inactive")
 
                 Text(statusText)
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.6))
@@ -159,35 +153,5 @@ struct VoiceView: View {
             voiceConversationID = id
         }
         generation.send(text, attachments: [], in: id)
-    }
-}
-
-
-/// A restrained, single-colour waveform driven by the live microphone RMS level.
-private struct MicrophoneWaveform: View {
-    let level: CGFloat
-    let active: Bool
-
-    var body: some View {
-        GeometryReader { proxy in
-            let count = 41
-            HStack(spacing: 3) {
-                ForEach(0..<count, id: \.self) { index in
-                    let position = CGFloat(index) / CGFloat(count - 1)
-                    let envelope = pow(max(0, 1 - abs(position - 0.5) * 1.85), 1.25)
-                    let detail = abs(sin(CGFloat(index) * 1.73) * 0.22 + cos(CGFloat(index) * 0.61) * 0.13)
-                    let barWidth: CGFloat = max(2, (proxy.size.width - CGFloat(count - 1) * 3) / CGFloat(count))
-                    let barHeight: CGFloat = active ? max(3, 4 + envelope * (8 + level * 54) * (0.55 + detail)) : 3
-                    let barOpacity: Double = active ? 0.96 : 0.34
-                    Capsule()
-                        .fill(Color.white.opacity(barOpacity))
-                        .frame(width: barWidth, height: barHeight)
-                        .frame(maxHeight: .infinity)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .animation(.easeOut(duration: 0.09), value: level)
-            .animation(.easeInOut(duration: 0.25), value: active)
-        }
     }
 }
