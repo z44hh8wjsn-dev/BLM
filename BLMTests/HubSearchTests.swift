@@ -1,5 +1,4 @@
 import XCTest
-@testable import BLM
 
 /// Tests the parsing and classification of Hugging Face search results with fixed sample data.
 /// They do not contact the network, so they show the parser works, not that the live API is unchanged.

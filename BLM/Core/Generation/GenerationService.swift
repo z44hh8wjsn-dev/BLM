@@ -88,7 +88,7 @@ final class GenerationService: ObservableObject {
     }
 
     private func run(conversationID: UUID, placeholderID: UUID, modelID: String, directory: URL, isVision: Bool,
-                     history: [Chat.Message], options: InferenceEngine.Options) async {
+                     history: [PromptBuilder.Message], options: InferenceEngine.Options) async {
         defer {
             task = nil
             isGenerating = false
@@ -101,7 +101,15 @@ final class GenerationService: ObservableObject {
         do {
             try await engine.load(modelID: modelID, directory: directory, vision: isVision)
             status = .generating
-            let stream = try await engine.stream(history, options: options)
+            // MLX boundary: translate the dependency-free transcript into MLX chat messages.
+            let chatHistory: [Chat.Message] = history.map { message in
+                switch message.role {
+                case .system: return Chat.Message.system(message.content)
+                case .user: return Chat.Message.user(message.content, images: message.images.map { UserInput.Image.url($0) })
+                case .assistant: return Chat.Message.assistant(message.content)
+                }
+            }
+            let stream = try await engine.stream(chatHistory, options: options)
             for try await chunk in stream {
                 raw += chunk
                 if Date().timeIntervalSince(lastFlush) > 0.05 {

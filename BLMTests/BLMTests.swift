@@ -1,8 +1,10 @@
 import XCTest
-@testable import BLM
 
 /// Unit tests for logic that does not need a model, a GPU, or a device.
-/// These have NOT been run yet. Run them with Product ▸ Test in Xcode on macOS.
+///
+/// These files are compiled directly into this logic-test bundle (see project.yml),
+/// deliberately WITHOUT linking the app target: the app's MLX/Metal frameworks abort
+/// at load on the iOS simulator, which would crash the test runner before any test runs.
 final class ThinkingFilterTests: XCTestCase {
     func testHidesCompletedThinkingBlock() {
         let result = ThinkingFilter.process("<think>plan the answer</think>Hello there.")
@@ -106,7 +108,7 @@ final class ModelValidationTests: XCTestCase {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         FileManager.default.createFile(atPath: folder.appendingPathComponent("model.gguf").path, contents: Data())
-        XCTAssertThrowsError(try ModelManager.validate(folder: folder))
+        XCTAssertThrowsError(try ModelFolderValidator.validate(folder: folder))
     }
 
     func testRejectsUnsupportedArchitecture() throws {
@@ -115,6 +117,6 @@ final class ModelValidationTests: XCTestCase {
         FileManager.default.createFile(atPath: folder.appendingPathComponent("model.safetensors").path, contents: Data())
         FileManager.default.createFile(atPath: folder.appendingPathComponent("tokenizer.json").path, contents: Data())
         try Data(#"{"model_type":"mamba"}"#.utf8).write(to: folder.appendingPathComponent("config.json"))
-        XCTAssertThrowsError(try ModelManager.validate(folder: folder))
+        XCTAssertThrowsError(try ModelFolderValidator.validate(folder: folder))
     }
 }

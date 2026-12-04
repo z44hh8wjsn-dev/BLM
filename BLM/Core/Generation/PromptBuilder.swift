@@ -1,12 +1,21 @@
 import Foundation
-import MLXLMCommon
 
 /// Turns stored messages into a model-ready transcript that stays within a character budget.
 /// Images are attached as real inputs only when the selected model is a vision model.
 enum PromptBuilder {
+    /// Dependency-free transcript entry. The logic-test bundle compiles this file
+    /// without linking the app target (and its MLX/Metal frameworks, which abort
+    /// at load on the iOS simulator). `GenerationService` maps these to MLX chat
+    /// messages (with image URL inputs) at the MLX boundary.
+    struct Message: Equatable, Sendable {
+        enum Role: Sendable, Equatable { case system, user, assistant }
+        var role: Role
+        var content: String
+        var images: [URL] = []
+    }
     static func history(for messages: [ChatMessageRecord], system: String, characterBudget: Int,
-                        visionEnabled: Bool = false) -> [Chat.Message] {
-        var picked: [Chat.Message] = []
+                        visionEnabled: Bool = false) -> [Message] {
+        var picked: [Message] = []
         var used = 0
         for message in messages.reversed() where message.errorText == nil {
             if message.role == .assistant && message.text.isEmpty { continue }
@@ -15,25 +24,25 @@ enum PromptBuilder {
             used += content.count
             if message.role == .user {
                 let images = visionEnabled ? imageInputs(for: message) : []
-                picked.append(.user(content, images: images))
+                picked.append(Message(role: .user, content: content, images: images))
             } else {
-                picked.append(.assistant(content))
+                picked.append(Message(role: .assistant, content: content))
             }
         }
-        var result: [Chat.Message] = []
+        var result: [Message] = []
         let instructions = system.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !instructions.isEmpty { result.append(.system(instructions)) }
+        if !instructions.isEmpty { result.append(Message(role: .system, content: instructions)) }
         result.append(contentsOf: picked.reversed())
         return result
     }
 
     /// Image inputs for the vision backend. Missing files are skipped rather than failing the turn.
-    static func imageInputs(for message: ChatMessageRecord) -> [UserInput.Image] {
-        message.attachments.compactMap { document -> UserInput.Image? in
+    static func imageInputs(for message: ChatMessageRecord) -> [URL] {
+        message.attachments.compactMap { document -> URL? in
             guard let fileName = document.imageFileName else { return nil }
             let url = AppPaths.attachments.appendingPathComponent(fileName)
             guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-            return .url(url)
+            return url
         }
     }
 
