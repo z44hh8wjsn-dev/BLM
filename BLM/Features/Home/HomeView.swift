@@ -12,6 +12,7 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header
+                betaNotice
                 newConversationButton
                 HStack(alignment: .top, spacing: 18) {
                     VStack(spacing: 18) {
@@ -47,6 +48,47 @@ struct HomeView: View {
                     .foregroundStyle(.white.opacity(0.48))
             }
             Spacer()
+        }
+    }
+
+
+    private var betaNotice: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .font(.system(size: 14, weight: .semibold))
+                Text("Early preview")
+                    .font(.system(size: 14, weight: .semibold))
+                Spacer()
+                Text("BETA")
+                    .font(.system(size: 10, weight: .bold))
+                    .tracking(1.2)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(.white.opacity(0.10), in: Capsule())
+            }
+            .foregroundStyle(.white.opacity(0.9))
+
+            Text("BLM is still in active development. Bugs, crashes, missing features, and unexpected results are possible. Save important work elsewhere while testing.")
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.62))
+                .fixedSize(horizontal: false, vertical: true)
+
+            Link(destination: URL(string: "https://github.com/z44hh8wjsn-dev/BLM/issues/new?template=bug_report.md")!) {
+                Label("Report a bug immediately", systemImage: "ladybug")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 9)
+                    .background(.white.opacity(0.10), in: Capsule())
+            }
+            .buttonStyle(PressableButtonStyle())
+        }
+        .padding(16)
+        .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(.white.opacity(0.12), lineWidth: 1)
         }
     }
 
