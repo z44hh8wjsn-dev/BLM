@@ -86,14 +86,14 @@ struct VoiceView: View {
                     if speech.recognitionMayUseNetwork {
                         Label("This language isn’t available for on-device recognition. Apple may process your speech on its servers.",
                               systemImage: "network")
-                            .font(.system(size: 11)).foregroundStyle(.orange.opacity(0.9))
+                            .font(.system(size: 11)).foregroundStyle(Palette.secondaryText)
                     } else {
                         Label("Speech is recognized on this iPad.", systemImage: "lock.shield")
                             .font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
                     }
                     if models.selectedModel.map({ models.isInstalled($0) }) != true {
                         Label("Install a model in Models to get replies.", systemImage: "exclamationmark.triangle")
-                            .font(.system(size: 11)).foregroundStyle(.orange)
+                            .font(.system(size: 11)).foregroundStyle(Palette.secondaryText)
                     }
                     if let error = speech.errorMessage {
                         Text(error).font(.system(size: 11)).foregroundStyle(.red.opacity(0.9)).multilineTextAlignment(.center)
@@ -128,8 +128,8 @@ struct VoiceView: View {
                 Circle()
                     .strokeBorder(Color.white.opacity(speech.isListening ? 0.75 : 0.25), lineWidth: 1.5)
                     .frame(width: 96, height: 96)
-                    .scaleEffect(speech.isListening ? 1.12 : 1)
-                    .animation(speech.isListening ? .easeInOut(duration: 0.8).repeatForever(autoreverses: true) : .default, value: speech.isListening)
+                    .scaleEffect(speech.isListening ? 1.08 : 1)
+                    .animation(.spring(response: 0.45, dampingFraction: 0.75), value: speech.isListening)
                 Circle()
                     .fill(Color.white)
                     .frame(width: 72, height: 72)

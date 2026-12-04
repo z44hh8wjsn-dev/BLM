@@ -159,7 +159,8 @@ final class ModelManager: ObservableObject {
             licenseURL: nil,
             summary: "Imported from local files (\(type)).",
             modelType: type,
-            isBuiltIn: false)
+            isBuiltIn: false,
+            supportsVision: ModelDefinition.visionModelTypes.contains(type) && Self.hasVisionConfig(folder: destination))
         models.append(definition)
         saveCustomModels()
         states[id] = .installed
@@ -193,6 +194,13 @@ final class ModelManager: ObservableObject {
     /// compile it without the app target. Kept here as a thin wrapper for call sites.
     nonisolated static func validate(folder: URL) throws -> String {
         try ModelFolderValidator.validate(folder: folder)
+    }
+
+    /// True when config.json declares a vision encoder, so the model must run on the vision backend.
+    static func hasVisionConfig(folder: URL) -> Bool {
+        guard let data = try? Data(contentsOf: folder.appendingPathComponent("config.json")),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
+        return object["vision_config"] != nil
     }
 
     // MARK: - Helpers

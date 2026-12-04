@@ -6,6 +6,7 @@ struct RootView: View {
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var settings: AppSettings
     @State private var dragOffset: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
@@ -44,7 +45,7 @@ struct RootView: View {
                     .frame(maxHeight: .infinity)
                     .background(.ultraThinMaterial)
                     .overlay(alignment: .trailing) { Rectangle().fill(.white.opacity(0.10)).frame(width: 1) }
-                    .shadow(color: .black.opacity(0.5), radius: 30, x: 8, y: 0)
+                    .shadow(color: .black.opacity(0.35), radius: 18, x: 6, y: 0)
                     .offset(x: router.isSidebarOpen ? min(0, dragOffset) : -drawerWidth - 30)
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 24, coordinateSpace: .local)
@@ -58,10 +59,10 @@ struct RootView: View {
                             })
                     .zIndex(2)
             }
-            .animation(.spring(response: 0.42, dampingFraction: 0.86), value: router.isSidebarOpen)
+            .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: router.isSidebarOpen)
         }
         .transaction { transaction in
-            if settings.reduceAnimations { transaction.animation = nil }
+            if settings.reduceAnimations || reduceMotion { transaction.animation = nil }
         }
     }
 
@@ -112,6 +113,8 @@ struct SidebarView: View {
     @EnvironmentObject private var models: ModelManager
 
     @State private var searching = false
+    @Namespace private var selectionNamespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var query = ""
     @State private var showSkeleton = false
     @FocusState private var searchFocused: Bool
@@ -125,9 +128,11 @@ struct SidebarView: View {
             newChatRow
 
             ForEach(Array(sections.enumerated()), id: \.element) { index, section in
-                SidebarRow(section: section, isSelected: router.section == section) {
+                SidebarRow(section: section, isSelected: router.section == section, namespace: selectionNamespace) {
                     Haptics.tap()
-                    router.select(section)
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82)) {
+                        router.select(section)
+                    }
                 }
                 .staggered(index: index + 1, visible: open)
             }
@@ -260,7 +265,7 @@ struct SidebarView: View {
         let installed = models.selectedModel.map { models.isInstalled($0) } ?? false
         return HStack(spacing: 10) {
             Circle()
-                .fill(installed ? Color.green : Color.orange)
+                .fill(installed ? Color.white : Color.white.opacity(0.3))
                 .frame(width: 7, height: 7)
             VStack(alignment: .leading, spacing: 1) {
                 Text(models.selectedModel?.name ?? "No model selected")
@@ -288,6 +293,7 @@ struct SidebarView: View {
 struct SidebarRow: View {
     let section: AppSection
     let isSelected: Bool
+    let namespace: Namespace.ID
     let action: () -> Void
 
     var body: some View {
@@ -305,10 +311,13 @@ struct SidebarRow: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(isSelected ? Color.white.opacity(0.12) : Color.clear)
-            )
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(Color.white.opacity(0.12))
+                        .matchedGeometryEffect(id: "sidebar.selection", in: namespace)
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .buttonStyle(PressableButtonStyle())

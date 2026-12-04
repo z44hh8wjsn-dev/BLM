@@ -1,26 +1,30 @@
 import SwiftUI
 
-/// Siri-style white line that sweeps around a rounded shape: a bright head with a soft glow and a short trail.
-/// It is deliberately monochrome, not a rainbow gradient.
+/// Monochrome light that travels around a rounded shape. It is driven by TimelineView, so it only
+/// redraws while active, and it holds still when Reduce Motion is on.
 struct FlowingGlow: View {
     var cornerRadius: CGFloat = 30
     var isActive: Bool = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var spin = false
+
+    private let period = 2.6
 
     var body: some View {
-        ZStack {
-            sweep.blur(radius: 9).opacity(0.85)
-            sweep.blur(radius: 2.5).opacity(0.95)
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !isActive || reduceMotion)) { timeline in
+            let phase = timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: period) / period
+            let angle = Angle.degrees(reduceMotion ? 0 : phase * 360)
+            ZStack {
+                sweep(angle).blur(radius: 9).opacity(0.85)
+                sweep(angle).blur(radius: 2.5).opacity(0.95)
+            }
         }
         .opacity(isActive ? 1 : 0)
         .animation(.easeInOut(duration: 0.35), value: isActive)
-        .onAppear(perform: start)
         .allowsHitTesting(false)
     }
 
-    private var sweep: some View {
+    private func sweep(_ angle: Angle) -> some View {
         RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
             .strokeBorder(
                 AngularGradient(
@@ -34,12 +38,7 @@ struct FlowingGlow: View {
                     ]),
                     center: .center),
                 lineWidth: 2)
-            .rotationEffect(.degrees(spin ? 360 : 0))
-    }
-
-    private func start() {
-        guard !reduceMotion else { return }
-        withAnimation(.linear(duration: 2.6).repeatForever(autoreverses: false)) { spin = true }
+            .rotationEffect(angle)
     }
 }
 
@@ -95,12 +94,25 @@ extension View {
     func shimmer() -> some View { modifier(Shimmer()) }
 
     /// Fades and slides a row in with a short delay per index. Used by the sidebar when it opens.
+    /// Under Reduce Motion the row simply appears.
     func staggered(index: Int, visible: Bool) -> some View {
-        self
+        modifier(StaggeredReveal(index: index, visible: visible))
+    }
+}
+
+private struct StaggeredReveal: ViewModifier {
+    let index: Int
+    let visible: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
             .opacity(visible ? 1 : 0)
-            .offset(x: visible ? 0 : -18)
+            .offset(x: visible || reduceMotion ? 0 : -18)
             .animation(
-                .spring(response: 0.42, dampingFraction: 0.86).delay(visible ? Double(index) * 0.035 : 0),
+                reduceMotion ? nil :
+                    .spring(response: 0.42, dampingFraction: 0.86).delay(visible ? Double(index) * 0.035 : 0),
                 value: visible)
     }
 }

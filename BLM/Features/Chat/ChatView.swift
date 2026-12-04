@@ -10,6 +10,7 @@ struct ChatView: View {
 
     @State private var draft = ""
     @State private var attachments: [AttachedDocument] = []
+    @State private var extractionStatus: String?
     @State private var showImporter = false
     @State private var showModelPicker = false
     @State private var errorMessage: String?
@@ -42,18 +43,12 @@ struct ChatView: View {
         }
         .fileImporter(
             isPresented: $showImporter,
-            allowedContentTypes: [.pdf, .plainText, UTType(filenameExtension: "md") ?? .plainText],
+            allowedContentTypes: DocumentExtractor.importTypes,
             allowsMultipleSelection: true
         ) { result in
             switch result {
             case .success(let urls):
-                for url in urls {
-                    do {
-                        attachments.append(try DocumentExtractor.extract(from: url))
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
-                }
+                Task { await importFiles(urls) }
             case .failure(let error):
                 errorMessage = error.localizedDescription
             }
@@ -63,6 +58,21 @@ struct ChatView: View {
         } message: {
             Text(errorMessage ?? "")
         }
+    }
+
+    private func importFiles(_ urls: [URL]) async {
+        for url in urls {
+            extractionStatus = "Reading \(url.lastPathComponent)"
+            do {
+                let document = try await DocumentExtractor.extract(from: url) { status in
+                    Task { @MainActor in extractionStatus = status }
+                }
+                attachments.append(document)
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+        extractionStatus = nil
     }
 
     // MARK: - Header
@@ -109,8 +119,8 @@ struct ChatView: View {
 
     private var statusColor: Color {
         switch generation.status {
-        case .idle: return .green
-        case .loadingModel, .generating: return .yellow
+        case .idle: return Palette.frost
+        case .loadingModel, .generating: return Palette.silver
         case .failed: return .red
         }
     }
@@ -118,14 +128,14 @@ struct ChatView: View {
     private var noModelBanner: some View {
         Button { router.section = .models } label: {
             HStack(spacing: 10) {
-                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.white.opacity(0.7))
                 Text("No model is installed. Download one in Models to start chatting.")
                     .font(.system(size: 12)).foregroundStyle(.white.opacity(0.8))
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).opacity(0.5)
             }
             .padding(12)
-            .background(.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             .padding(.horizontal, 28).padding(.bottom, 8)
         }
         .buttonStyle(.plain)
@@ -225,6 +235,17 @@ struct ChatView: View {
 
     private var composer: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if attachments.contains(where: { $0.kind == "Image" }), !(models.selectedModel?.supportsVision ?? false) {
+                Label("This model can’t see images. BLM will use only the text read from them. Choose a vision model in Models to ask about the picture.",
+                      systemImage: "eye.slash")
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                    .padding(.horizontal, 6)
+            }
+            if let status = extractionStatus {
+                Label(status, systemImage: "doc.text.magnifyingglass")
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
+                    .padding(.horizontal, 6)
+            }
             if !attachments.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) {
@@ -293,11 +314,11 @@ struct ChatView: View {
 
     private func attachmentChip(_ document: AttachedDocument) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: document.name.lowercased().hasSuffix(".pdf") ? "doc.richtext" : "doc.text")
+            Image(systemName: DocumentExtractor.symbol(for: document.kind))
                 .foregroundStyle(settings.accent.color)
             VStack(alignment: .leading, spacing: 1) {
                 Text(document.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                Text(ByteCountFormatter.string(fromByteCount: document.sizeBytes, countStyle: .file) + (document.wasTruncated ? " · truncated" : ""))
+                Text((document.kind.map { $0 + " · " } ?? "") + ByteCountFormatter.string(fromByteCount: document.sizeBytes, countStyle: .file) + (document.wasTruncated ? " · truncated" : ""))
                     .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
             }
             Button {
@@ -351,6 +372,8 @@ struct MessageRow: View {
 
     @EnvironmentObject private var settings: AppSettings
     @State private var copied = false
+    @State private var showExport = false
+    @State private var exportBody = ""
 
     var body: some View {
         if message.role == .user {
@@ -395,6 +418,17 @@ struct MessageRow: View {
                         TypingIndicator(isThinking: isThinking)
                     } else {
                         MarkdownText(source: message.text)
+                            .contextMenu {
+                                Button {
+                                    exportBody = message.text
+                                    showExport = true
+                                } label: {
+                                    Label("Export reply", systemImage: "square.and.arrow.up")
+                                }
+                            }
+                            .sheet(isPresented: $showExport) {
+                                ExportSheet(text: exportBody, title: "BLM reply")
+                            }
                         if message.wasInterrupted {
                             Label("Stopped", systemImage: "stop.circle").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
                         }
@@ -431,29 +465,33 @@ struct MessageRow: View {
     }
 }
 
-/// Three dots that rise in turn. The label changes while the model is reasoning.
+/// Three quiet dots that breathe in turn. No bounce. Motion is off when Reduce Motion is on.
 struct TypingIndicator: View {
     let isThinking: Bool
     @State private var phase = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 8) {
             HStack(spacing: 5) {
                 ForEach(0..<3, id: \.self) { index in
                     Circle()
-                        .fill(.white.opacity(0.7))
-                        .frame(width: 6, height: 6)
-                        .offset(y: phase ? -3 : 3)
-                        .animation(.easeInOut(duration: 0.5).repeatForever(autoreverses: true).delay(Double(index) * 0.15), value: phase)
+                        .fill(Color.white)
+                        .frame(width: 5, height: 5)
+                        .opacity(phase ? 0.85 : 0.25)
+                        .animation(
+                            reduceMotion ? nil :
+                                .easeInOut(duration: 0.9).repeatForever(autoreverses: true).delay(Double(index) * 0.18),
+                            value: phase)
                 }
             }
-            Text(isThinking ? "Thinking…" : "Writing…")
-                .font(.system(size: 12)).foregroundStyle(.white.opacity(0.5))
+            Text(isThinking ? "Thinking" : "Writing")
+                .font(.system(size: 12)).foregroundStyle(Palette.secondaryText)
         }
         .padding(.vertical, 4)
         .onAppear {
-            // Toggling phase inside an animation transaction starts the repeating loop.
-            withAnimation { phase = true }
+            guard !reduceMotion else { return }
+            phase = true
         }
     }
 }

@@ -9,13 +9,7 @@ struct GlassPanel<Content: View>: View {
     var body: some View {
         content
             .padding(padding)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .overlay(
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(
-                        LinearGradient(colors: [.white.opacity(0.22), .white.opacity(0.04)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing),
-                        lineWidth: 1))
+            .liquidGlass(cornerRadius: cornerRadius)
     }
 }
 
@@ -24,6 +18,7 @@ struct GlassPanel<Content: View>: View {
 struct AmbientBackground: View {
     var accent: Color = .white
     @State private var drift = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
@@ -42,6 +37,7 @@ struct AmbientBackground: View {
         }
         .ignoresSafeArea()
         .onAppear {
+            guard !reduceMotion else { return }
             withAnimation(.easeInOut(duration: 9).repeatForever(autoreverses: true)) { drift = true }
         }
     }
@@ -55,15 +51,15 @@ struct PageHeader: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(eyebrow.uppercased())
-                .font(.system(size: 10, weight: .bold)).tracking(2)
-                .foregroundStyle(.tint)
+                .font(.system(size: 11, weight: .semibold)).tracking(1.6)
+                .foregroundStyle(Palette.silver)
             Text(title)
-                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .font(.system(size: 28, weight: .semibold))
                 .foregroundStyle(.white)
             if let subtitle {
                 Text(subtitle)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.white.opacity(0.5))
+                    .font(.system(size: 14))
+                    .foregroundStyle(Palette.secondaryText)
             }
         }
         .transition(.opacity.combined(with: .move(edge: .leading)))

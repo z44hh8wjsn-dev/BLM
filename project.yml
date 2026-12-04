@@ -34,6 +34,8 @@ targets:
       - package: MLXSwiftLM
         product: MLXLMCommon
       - package: MLXSwiftLM
+        product: MLXVLM
+      - package: MLXSwiftLM
         product: MLXHuggingFace
       - package: SwiftHuggingFace
         product: HuggingFace
@@ -53,7 +55,7 @@ targets:
   BLMTests:
     type: bundle.unit-test
     platform: iOS
-    # Logic-test bundle: compiles the dependency-free logic files directly and does
+    # Logic-test bundle: compiles the dependency-free sources directly and does
     # NOT link the app target. The app's MLX/Metal frameworks abort at load on the
     # iOS simulator, which crashes an app-hosted test runner before any test runs.
     sources:
@@ -65,6 +67,10 @@ targets:
       - path: BLM/Core/Models/ModelCatalog.swift
       - path: BLM/Core/Models/ModelValidation.swift
       - path: BLM/Components/Animations/LiquidBubble.swift
+      - path: BLM/Core/Documents/DocumentChunker.swift
+      - path: BLM/Core/Documents/DocumentExtractor.swift
+      - path: BLM/Core/Documents/FileExport.swift
+      - path: BLM/Components/DesignSystem/Theme.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

@@ -1,6 +1,7 @@
 import Foundation
 import MLX
 import MLXLLM
+import MLXVLM
 import MLXLMCommon
 import MLXHuggingFace
 import HuggingFace
@@ -37,14 +38,16 @@ actor InferenceEngine {
     }
 
     /// Loads weights and tokenizer from a local folder. No network access happens here.
-    func load(modelID: String, directory: URL) async throws {
+    func load(modelID: String, directory: URL, vision: Bool) async throws {
         if loadedModelID == modelID, container != nil { return }
         unload()
         do {
-            container = try await LLMModelFactory.shared.loadContainer(
-                from: directory,
-                using: #huggingFaceTokenizerLoader()
-            )
+            let tokenizer = #huggingFaceTokenizerLoader()
+            if vision {
+                container = try await VLMModelFactory.shared.loadContainer(from: directory, using: tokenizer)
+            } else {
+                container = try await LLMModelFactory.shared.loadContainer(from: directory, using: tokenizer)
+            }
             loadedModelID = modelID
         } catch {
             throw Failure.loadFailed(error.localizedDescription)

@@ -18,6 +18,12 @@ struct ModelDefinition: Identifiable, Hashable, Codable, Sendable {
     var isBuiltIn: Bool
     var supportsVision: Bool = false
 
+    /// Capabilities this build can actually use. Vision is only listed when a vision backend is bundled.
+    var capabilityLabels: [String] {
+        if supportsVision { return ["Text", "Vision", "Multimodal", "Document understanding"] }
+        return ["Text", "Document understanding"]
+    }
+
     var parameterBillions: Double {
         Double(parameterCount.replacingOccurrences(of: "B", with: "")) ?? 0
     }
@@ -33,7 +39,11 @@ struct ModelDefinition: Identifiable, Hashable, Codable, Sendable {
 
 extension ModelDefinition {
     /// Architectures the bundled MLX Swift LM build can instantiate.
-    static let supportedModelTypes: Set<String> = ["llama", "gemma3_text", "gemma3", "qwen2", "qwen3"]
+    /// Vision-language architectures in the pinned mlx-swift-lm 3.32.3 VLM registry.
+    /// A model is only run as a vision model when its config.json also declares vision_config.
+    static let visionModelTypes: Set<String> = ["qwen2_vl", "qwen2_5_vl", "qwen3_vl", "smolvlm", "gemma3", "idefics3", "lfm2_vl"]
+
+    static let supportedModelTypes: Set<String> = ["llama", "gemma3_text", "gemma3", "qwen2", "qwen3"].union(visionModelTypes)
 
     static let builtIn: [ModelDefinition] = [
         ModelDefinition(
@@ -63,6 +73,22 @@ extension ModelDefinition {
             downloadSizeGB: 1.8, contextLength: 131_072,
             licenseName: "Llama 3.2 Community License", licenseURL: "https://www.llama.com/llama3_2/license/",
             summary: "Stronger writing and reasoning. Tight on 6 GB, so close other apps first.",
-            modelType: "llama", isBuiltIn: true)
+            modelType: "llama", isBuiltIn: true),
+        // Repository IDs are taken from the pinned mlx-swift-lm VLM registry. Sizes and context lengths
+        // are estimates; confirm them on the model card before relying on them.
+        ModelDefinition(
+            id: "qwen2-vl-2b", name: "Qwen2-VL 2B Instruct", publisher: "Alibaba · MLX Community",
+            repo: "mlx-community/Qwen2-VL-2B-Instruct-4bit", parameterCount: "2B", quantization: "4-bit",
+            downloadSizeGB: 1.5, contextLength: 32_768,
+            licenseName: "Apache 2.0", licenseURL: "https://www.apache.org/licenses/LICENSE-2.0",
+            summary: "Vision-language model. Answers questions about photos and screenshots.",
+            modelType: "qwen2_vl", isBuiltIn: true, supportsVision: true),
+        ModelDefinition(
+            id: "smolvlm-2b", name: "SmolVLM 2B Instruct", publisher: "Hugging Face · MLX Community",
+            repo: "mlx-community/SmolVLM-Instruct-4bit", parameterCount: "2B", quantization: "4-bit",
+            downloadSizeGB: 1.4, contextLength: 8_192,
+            licenseName: "Apache 2.0", licenseURL: "https://www.apache.org/licenses/LICENSE-2.0",
+            summary: "Compact vision-language model for images with short answers.",
+            modelType: "smolvlm", isBuiltIn: true, supportsVision: true)
     ]
 }

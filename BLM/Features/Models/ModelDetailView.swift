@@ -24,6 +24,7 @@ struct ModelDetailView: View {
                                 row("Developer", model.publisher)
                                 row("Architecture", model.modelType)
                                 row("Parameters", model.parameterCount)
+                                row("Capabilities", model.capabilityLabels.joined(separator: " · "))
                                 row("Quantization", model.quantization)
                                 row("Download size", model.sizeLabel)
                                 row("On-device size", ByteCountFormatter.string(fromByteCount: diskBytes, countStyle: .file))

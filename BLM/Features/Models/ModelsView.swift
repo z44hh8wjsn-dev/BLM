@@ -173,7 +173,7 @@ struct ModelsView: View {
         case .installed:
             HStack {
                 Label("Installed", systemImage: "checkmark.circle.fill")
-                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.green)
+                    .font(.system(size: 11, weight: .medium)).foregroundStyle(.white)
                 Spacer()
                 Button(role: .destructive) { pendingDelete = model } label: {
                     Text("Delete").font(.system(size: 11))
@@ -215,7 +215,7 @@ struct ModelsView: View {
                 .buttonStyle(PressableButtonStyle())
             } else {
                 Text("Imported model files were removed. Delete this entry or import again.")
-                    .font(.system(size: 11)).foregroundStyle(.orange)
+                    .font(.system(size: 11)).foregroundStyle(Palette.secondaryText)
             }
         }
     }

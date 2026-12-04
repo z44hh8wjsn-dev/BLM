@@ -37,7 +37,7 @@ struct LibraryView: View {
                                 } label: {
                                     Label("Rename", systemImage: "pencil")
                                 }
-                                .tint(.blue)
+                                .tint(Palette.silver)
                             }
                             .contextMenu {
                                 Button { renameText = conversation.title; renaming = conversation } label: {

@@ -175,10 +175,10 @@ struct ToolRunnerSheet: View {
                     Button("Run") { run() }.disabled(!canRun || generation.isGenerating)
                 }
             }
-            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pdf, .plainText, UTType(filenameExtension: "md") ?? .plainText]) { result in
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: DocumentExtractor.importTypes) { result in
                 if case .success(let url) = result {
-                    do { attachment = try DocumentExtractor.extract(from: url) }
-                    catch { errorMessage = error.localizedDescription }
+                    Task { do { attachment = try await DocumentExtractor.extract(from: url) }
+                    catch { errorMessage = error.localizedDescription } }
                 }
             }
             .alert("Couldn’t attach file", isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } })) {

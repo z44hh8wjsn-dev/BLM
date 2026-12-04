@@ -142,7 +142,7 @@ struct HomeView: View {
                     Text(model.name).font(.system(size: 16, weight: .bold, design: .rounded))
                     Text(models.isInstalled(model) ? "Installed · \(model.quantization) · \(model.parameterCount)" : "Not installed yet")
                         .font(.system(size: 12))
-                        .foregroundStyle(models.isInstalled(model) ? .green : .orange)
+                        .foregroundStyle(models.isInstalled(model) ? Color.white : Color.white.opacity(0.45))
                 } else {
                     Text("No model selected").font(.system(size: 14))
                 }

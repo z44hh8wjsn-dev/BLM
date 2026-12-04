@@ -5,6 +5,11 @@ struct AttachedDocument: Codable, Hashable, Sendable {
     var sizeBytes: Int64
     var text: String
     var wasTruncated: Bool
+    /// Optional so attachments saved by earlier builds still decode.
+    var kind: String? = nil
+    var note: String? = nil
+    /// File name inside AppPaths.attachments for images the vision backend can receive.
+    var imageFileName: String? = nil
 }
 
 struct ChatMessageRecord: Identifiable, Codable, Hashable, Sendable {

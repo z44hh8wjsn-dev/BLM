@@ -20,6 +20,13 @@ enum AppPaths {
         return url
     }
 
+    /// Downscaled copies of attached images, kept inside the app's private storage.
+    static var attachments: URL {
+        let url = support.appendingPathComponent("Attachments", isDirectory: true)
+        try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
     static var conversations: URL {
         support.appendingPathComponent("conversations.json")
     }

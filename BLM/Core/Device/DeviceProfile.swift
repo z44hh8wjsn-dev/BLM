@@ -46,8 +46,12 @@ struct DeviceProfile: Sendable {
 
     /// Rough runtime estimate: weights, plus about 20% overhead, plus a KV-cache allowance,
     /// plus about 1.2 GB for the app and system. Real usage depends on context length and load.
+    /// Extra memory for a vision encoder and image activations. An estimate, not a measurement.
+    static let visionOverheadGB = 0.8
+
     func peakEstimateGB(for model: ModelDefinition) -> Double {
-        model.downloadSizeGB * 1.2 + 0.5 + 1.2
+        let base = model.downloadSizeGB * 1.2 + 0.5 + 1.2
+        return model.supportsVision ? base + Self.visionOverheadGB : base
     }
 
     func fit(for model: ModelDefinition) -> ModelFit {

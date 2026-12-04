@@ -73,7 +73,8 @@ final class GenerationService: ObservableObject {
         let history = PromptBuilder.history(
             for: Array(conversation.messages.dropLast()),
             system: settings.systemInstructions.replacingOccurrences(of: "{model}", with: model.name),
-            characterBudget: settings.contextBudget)
+            characterBudget: settings.contextBudget,
+            visionEnabled: model.supportsVision)
         let options = InferenceEngine.Options(maxTokens: settings.maxTokens, temperature: settings.temperature)
         let directory = models.directory(for: model)
 
@@ -82,11 +83,11 @@ final class GenerationService: ObservableObject {
         isGenerating = true
         task = Task { [weak self] in
             await self?.run(conversationID: conversationID, placeholderID: placeholder.id,
-                            modelID: model.id, directory: directory, history: history, options: options)
+                            modelID: model.id, directory: directory, isVision: model.supportsVision, history: history, options: options)
         }
     }
 
-    private func run(conversationID: UUID, placeholderID: UUID, modelID: String, directory: URL,
+    private func run(conversationID: UUID, placeholderID: UUID, modelID: String, directory: URL, isVision: Bool,
                      history: [PromptBuilder.Message], options: InferenceEngine.Options) async {
         defer {
             task = nil
@@ -98,13 +99,13 @@ final class GenerationService: ObservableObject {
         var lastFlush = Date.distantPast
 
         do {
-            try await engine.load(modelID: modelID, directory: directory)
+            try await engine.load(modelID: modelID, directory: directory, vision: isVision)
             status = .generating
             // MLX boundary: translate the dependency-free transcript into MLX chat messages.
             let chatHistory: [Chat.Message] = history.map { message in
                 switch message.role {
                 case .system: return Chat.Message.system(message.content)
-                case .user: return Chat.Message.user(message.content)
+                case .user: return Chat.Message.user(message.content, images: message.images.map { UserInput.Image.url($0) })
                 case .assistant: return Chat.Message.assistant(message.content)
                 }
             }

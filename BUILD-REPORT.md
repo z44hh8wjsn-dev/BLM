@@ -60,3 +60,75 @@ Everything under "What was NOT verified". In order of priority: compile, resolve
 - Syntax: tree-sitter Swift grammar, 0 parse errors in the three changed files.
 - NOT verified: compilation, type checking, test results, frame rate and battery on an iPad A16.
   Those require the `ios-build.yml` workflow to run on macOS.
+
+## Voice capture fix (CoreAudio error 2003329396)
+
+- SpeechService now activates the audio session before reading the input format, and refuses to start
+  if the format has no sample rate or channels (new `microphoneUnavailable` message).
+- On a failed start the audio graph (engine, tap, request, session) is reset and the start is retried once.
+- Not reproduced on a device from this environment. Verify on iPad.
+
+## Design pass: monochrome, glass and motion
+
+- New `Components/DesignSystem/Theme.swift`: `Palette` (black, charcoal, graphite, silver, frost) and a
+  `liquidGlass(cornerRadius:)` modifier. `GlassPanel` now uses it.
+- Accent options are silver, frost and graphite. Saved cyan, blue and violet values fall back to silver.
+- Removed green, orange, yellow, blue and cyan UI colours (status dots, warnings, tints, copy button).
+  Red is kept only for error text. The LiquidBubble ribbons remain the sole colour exception.
+- `PageHeader`: title reduced to 28 pt semibold, eyebrow no longer tinted.
+- Typing indicator: bounce replaced by a quiet opacity pulse. Off when Reduce Motion is on.
+- Sidebar shadow reduced.
+- Not done in this pass: a per-screen layout rewrite, Liquid Glass on toolbars and sheets, and
+  matched-geometry transitions between screens. Not compiled or run on device.
+
+## Document pipeline pass (on-device extraction, export)
+
+- Extraction (`DocumentExtractor`): PDF text with page markers, OCR for pages without text (Vision,
+  up to 40 pages), images read by OCR only, DOCX/DOC/RTF through NSAttributedString, HTML as text
+  with tags stripped (no remote fetches), CSV with column names and row numbers, audio transcribed
+  with on-device Speech recognition (up to 10 minutes), source code and data files read as text.
+  Binary files are rejected. XLSX and PPTX are rejected with a clear reason.
+- Long documents (`DocumentChunker`): sections keep their [Page]/[Rows] labels. The sections most
+  relevant to the question are sent to the model, in document order, within a per-file budget.
+- Export (`FileExporter`, `ExportSheet`): PDF (CoreText pagination), TXT, Markdown, CSV, JSON
+  (validated). Each export is a new file in the temporary folder. Share sheet provides Save to Files.
+- Model capabilities: Text and Document understanding only. Vision is not listed for any model.
+- Not included: vision input and vision model discovery, XLSX/DOCX/PPTX writing, editing existing files.
+- Not verified: compilation, DOCX/DOC import on iOS (should be checked on device), OCR accuracy, audio.
+
+## Vision pass (MLXVLM)
+
+Verified against the pinned mlx-swift-lm 3.32.3 source (read from the tag, not from memory):
+- Product `MLXVLM` exists in this tag. Added to `project.yml` from the same package.
+- `VLMModelFactory.shared.loadContainer(from:using:)` returns `ModelContainer`, the same type the LLM path uses,
+  so `ChatSession` and `streamResponse(to: [Chat.Message])` are unchanged.
+- `UserInput.Image.url(_:label:)` and `Chat.Message.user(_:images:)` are used for image inputs.
+- VLM registry model types used for detection: qwen2_vl, qwen2_5_vl, qwen3_vl, smolvlm, gemma3, idefics3, lfm2_vl.
+- Built-in vision entries use repo IDs from the same registry: Qwen2-VL-2B-Instruct-4bit, SmolVLM-Instruct-4bit.
+
+Changes:
+- `InferenceEngine.load(modelID:directory:vision:)` selects the VLM or LLM factory.
+- `PromptBuilder` attaches image inputs only for vision models, and states the limit otherwise.
+- Images are stored as a 1024 px JPEG in AppPaths.attachments. Missing files are skipped.
+- Imported models are marked as vision when their type is a vision type AND config.json has vision_config.
+- Device estimate adds 0.8 GB for vision models (estimate).
+- Chat shows a notice when an image is attached to a model that cannot see it.
+
+Not verified: compilation, dependency resolution, model loading, image input on device, memory use on iPad,
+the built-in sizes and context lengths (estimates), and the Hugging Face model pages (huggingface.co is not reachable from this environment).
+Not done in this pass: XLSX, PPTX, full DOCX structure, file creation for OOXML formats, and in-place file editing.
+
+## Liquid Glass and animation pass
+
+Implemented:
+- Glass surface (`liquidGlass`): thin material, faint top specular sheen, one hairline border.
+- Sidebar selection: a single indicator that slides between rows (matched geometry), spring-timed.
+- Sidebar open/close: spring, and no animation under Reduce Motion or the in-app reduce setting.
+- Staggered sidebar reveal: now a modifier that respects Reduce Motion.
+- Composer glow: driven by TimelineView, paused when inactive or under Reduce Motion (previously looped always).
+- Ambient backdrop drift: not started under Reduce Motion.
+- Mic button listening state: one spring instead of a looping pulse.
+
+Unchanged: the voice bubble core (LiquidBubble), button press style, message transitions, model progress bars.
+
+Not verified: compilation, visual result on device, frame rate, battery.

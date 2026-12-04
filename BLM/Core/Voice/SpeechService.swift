@@ -9,11 +9,13 @@ final class SpeechService: NSObject, ObservableObject {
     enum VoiceError: LocalizedError {
         case permissionDenied(String)
         case recognizerUnavailable
+        case microphoneUnavailable
 
         var errorDescription: String? {
             switch self {
             case .permissionDenied(let what): return "\(what) permission is off. Enable it in Settings › BLM."
             case .recognizerUnavailable: return "Speech recognition is not available for your language right now."
+            case .microphoneUnavailable: return "The microphone is not ready. Close other apps that use audio, then try again."
             }
         }
     }
@@ -55,53 +57,7 @@ final class SpeechService: NSObject, ObservableObject {
             try await requestPermissions()
             guard let recognizer, recognizer.isAvailable else { throw VoiceError.recognizerUnavailable }
             synthesizer.stopSpeaking(at: .immediate)
-
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothHFP])
-            try session.setActive(true, options: .notifyOthersOnDeactivation)
-
-            let request = SFSpeechAudioBufferRecognitionRequest()
-            request.shouldReportPartialResults = true
-            if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
-            self.request = request
-            self.onFinalTranscript = onFinal
-            transcript = ""
-
-            let input = audioEngine.inputNode
-            let format = input.outputFormat(forBus: 0)
-            input.removeTap(onBus: 0)
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-                request.append(buffer)
-                guard let channel = buffer.floatChannelData?.pointee else { return }
-                let count = Int(buffer.frameLength)
-                guard count > 0 else { return }
-                var sum: Float = 0
-                for index in 0..<count {
-                    let sample = channel[index]
-                    sum += sample * sample
-                }
-                let rms = sqrt(sum / Float(count))
-                let normalized = CGFloat(min(1, max(0, (20 * log10(max(rms, 0.000_01)) + 55) / 55)))
-                Task { @MainActor in
-                    guard let self, self.isListening || self.audioEngine.isRunning else { return }
-                    self.inputLevel = max(normalized, self.inputLevel * 0.72)
-                }
-            }
-            audioEngine.prepare()
-            try audioEngine.start()
-            isListening = true
-            Haptics.tap()
-
-            recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
-                Task { @MainActor in
-                    guard let self else { return }
-                    if let result {
-                        self.transcript = result.bestTranscription.formattedString
-                        if result.isFinal { self.finishListening() }
-                    }
-                    if error != nil { self.finishListening() }
-                }
-            }
+            try startCaptureWithRetry(recognizer: recognizer, onFinal: onFinal)
         } catch {
             errorMessage = error.localizedDescription
             cancelListening()
@@ -133,6 +89,89 @@ final class SpeechService: NSObject, ObservableObject {
         cancelListening()
         if !final.isEmpty { callback?(final) }
     }
+
+    // MARK: Audio capture
+
+    /// The first start can fail while the audio session is still switching categories.
+    /// On failure, reset the whole audio graph and try exactly once more.
+    private func startCaptureWithRetry(recognizer: SFSpeechRecognizer, onFinal: @escaping (String) -> Void) throws {
+        do {
+            try attemptCapture(recognizer: recognizer, onFinal: onFinal)
+        } catch {
+            resetAudioGraph()
+            try attemptCapture(recognizer: recognizer, onFinal: onFinal)
+        }
+    }
+
+    private func attemptCapture(recognizer: SFSpeechRecognizer, onFinal: @escaping (String) -> Void) throws {
+        // The session must be active before the input format is valid. Read the format only after that.
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.playAndRecord, mode: .spokenAudio, options: [.defaultToSpeaker, .allowBluetoothHFP])
+        try session.setActive(true, options: .notifyOthersOnDeactivation)
+
+        let input = audioEngine.inputNode
+        let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            throw VoiceError.microphoneUnavailable
+        }
+
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.shouldReportPartialResults = true
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }
+        self.request = request
+        self.onFinalTranscript = onFinal
+        transcript = ""
+
+        input.removeTap(onBus: 0)
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+            request.append(buffer)
+            guard let channel = buffer.floatChannelData?.pointee else { return }
+            let count = Int(buffer.frameLength)
+            guard count > 0 else { return }
+            var sum: Float = 0
+            for index in 0..<count {
+                let sample = channel[index]
+                sum += sample * sample
+            }
+            let rms = sqrt(sum / Float(count))
+            let normalized = CGFloat(min(1, max(0, (20 * log10(max(rms, 0.000_01)) + 55) / 55)))
+            Task { @MainActor in
+                guard let self, self.isListening || self.audioEngine.isRunning else { return }
+                self.inputLevel = max(normalized, self.inputLevel * 0.72)
+            }
+        }
+        audioEngine.prepare()
+        try audioEngine.start()
+        isListening = true
+        Haptics.tap()
+
+        recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            Task { @MainActor in
+                guard let self else { return }
+                if let result {
+                    self.transcript = result.bestTranscription.formattedString
+                    if result.isFinal { self.finishListening() }
+                }
+                if error != nil { self.finishListening() }
+            }
+        }
+    }
+
+    /// Returns the engine, tap, request and session to a clean state so the next start begins fresh.
+    private func resetAudioGraph() {
+        if audioEngine.isRunning { audioEngine.stop() }
+        audioEngine.inputNode.removeTap(onBus: 0)
+        audioEngine.reset()
+        recognitionTask?.cancel()
+        recognitionTask = nil
+        request = nil
+        onFinalTranscript = nil
+        isListening = false
+        inputLevel = 0
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+
+    // MARK: Speech output
 
     func speak(_ text: String) {
         guard !text.isEmpty else { return }

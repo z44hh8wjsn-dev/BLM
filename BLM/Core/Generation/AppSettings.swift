@@ -18,14 +18,14 @@ final class AppSettings: ObservableObject {
     }
 
     enum Accent: String, CaseIterable, Identifiable {
-        case cyan, blue, violet, silver
+        // Monochrome only. Older saved values (cyan, blue, violet) fall back to silver.
+        case silver, frost, graphite
         var id: String { rawValue }
         var color: Color {
             switch self {
-            case .cyan: return Color(red: 0.36, green: 0.85, blue: 1.0)
-            case .blue: return Color(red: 0.36, green: 0.55, blue: 1.0)
-            case .violet: return Color(red: 0.70, green: 0.55, blue: 1.0)
-            case .silver: return Color(red: 0.78, green: 0.82, blue: 0.88)
+            case .silver: return Palette.silver
+            case .frost: return Palette.frost
+            case .graphite: return Color(white: 0.55)
             }
         }
     }

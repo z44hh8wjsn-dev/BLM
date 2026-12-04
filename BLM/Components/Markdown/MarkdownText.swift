@@ -99,7 +99,7 @@ struct CodeBlock: View {
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(copied ? .green : .cyan)
+                .foregroundStyle(copied ? Color.white : Palette.silver)
             }
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(.white.opacity(0.05))
