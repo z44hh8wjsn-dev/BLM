@@ -258,22 +258,14 @@ enum DocumentExtractor {
             return Extraction(kind: "Web page", text: stripHTML(raw),
                               note: "HTML tags were removed and scripts and styles were ignored. Layout is flattened.")
         }
-        let type: NSAttributedString.DocumentType
-        let kind: String
-        switch ext {
-        case "docx":
-            type = .officeOpenXML
-            kind = "Word"
-        case "doc":
-            type = .docFormat
-            kind = "Word"
-        default:
-            type = .rtf
-            kind = "Rich text"
+        if ext == "docx" || ext == "doc" {
+            // NSAttributedString's Word readers (.officeOpenXML/.docFormat) are macOS-only;
+            // iOS has no built-in Word importer, so fail honestly instead of not compiling.
+            throw Failure.unsupported(name, "Word documents can’t be read on iPhone yet. Export it as PDF, then attach the PDF.")
         }
         do {
-            let attributed = try NSAttributedString(url: url, options: [.documentType: type], documentAttributes: nil)
-            return Extraction(kind: kind, text: attributed.string,
+            let attributed = try NSAttributedString(url: url, options: [.documentType: NSAttributedString.DocumentType.rtf], documentAttributes: nil)
+            return Extraction(kind: "Rich text", text: attributed.string,
                               note: "Text extracted from the document on this iPad. Tables are flattened into lines and images are not included.")
         } catch {
             throw Failure.unreadable(name)
