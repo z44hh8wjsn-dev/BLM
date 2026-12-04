@@ -1,8 +1,12 @@
 name: ios-build
 
+permissions:
+  contents: write
+
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 jobs:
@@ -117,7 +121,7 @@ jobs:
           path: test.log
 
   ipa:
-    needs: build
+    needs: [build, test]
     runs-on: macos-26
     timeout-minutes: 180
     steps:
