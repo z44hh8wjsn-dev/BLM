@@ -92,3 +92,14 @@ schemes:
     test:
       targets:
         - BLMTests
+  # Simulator-safe scheme: builds ONLY the host-free BLMTests bundle. The BLM app
+  # target links llama.cpp (llama.xcframework), which ships no iOS Simulator slice,
+  # so any scheme that builds the app cannot compile for the simulator. Device
+  # builds (build + ipa jobs) keep using the BLM scheme.
+  BLMTests:
+    build:
+      targets:
+        BLMTests: all
+    test:
+      targets:
+        - BLMTests
