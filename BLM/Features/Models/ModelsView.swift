@@ -55,6 +55,7 @@ struct ModelsView: View {
     }
 
     enum HubStatus: Equatable {
+        case idle
         case loading
         case loaded(Int)
         case failed(String)
@@ -277,6 +278,8 @@ struct ModelsView: View {
         VStack(alignment: .leading, spacing: 12) {
             hubHeader
             switch hubStatus {
+            case .idle:
+                hint("Type at least two letters. Results are sorted by downloads.")
             case .loading:
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
