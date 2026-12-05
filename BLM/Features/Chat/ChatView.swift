@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UIKit
 import UniformTypeIdentifiers
 
 struct ChatView: View {
@@ -7,8 +9,13 @@ struct ChatView: View {
     @EnvironmentObject private var models: ModelManager
     @EnvironmentObject private var generation: GenerationService
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var agent: AgentSettings
 
     @State private var draft = ""
+    @State private var showAttachMenu = false
+    @State private var showPhotoPicker = false
+    @State private var photoData: Data?
+    @State private var showMentionMenu = false
     @State private var attachments: [AttachedDocument] = []
     @State private var extractionStatus: String?
     @State private var showImporter = false
@@ -145,33 +152,36 @@ struct ChatView: View {
     // MARK: - Empty state
 
     private var emptyState: some View {
-        ScrollView {
-            VStack(spacing: 26) {
-                AssistantOrb(mode: .idle, size: 110, accent: settings.accent.color)
-                    .padding(.top, 30)
-                Text("What’s on your mind?")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
-                HStack(spacing: 12) {
-                    suggestion("Explain a concept", "book.closed")
-                    suggestion("Brainstorm ideas", "lightbulb")
-                    suggestion("Write something", "pencil.line")
-                }
-                .padding(.horizontal, 28)
-                GlassPanel {
-                    HStack(spacing: 14) {
-                        Image(systemName: "lock.shield").font(.system(size: 22)).foregroundStyle(settings.accent.color)
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text("Private by design").font(.system(size: 13, weight: .semibold))
-                            Text("Replies are generated on this iPad. Attached documents are read on this iPad too.")
-                                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.5))
-                        }
-                    }
-                }
-                .padding(.horizontal, 28)
-            }
-            .frame(maxWidth: .infinity)
+        VStack(alignment: .leading, spacing: 4) {
+            Spacer(minLength: 0)
+            suggestionRow("Explain a concept", "book.closed")
+            suggestionRow("Brainstorm ideas", "lightbulb")
+            suggestionRow("Write or edit", "pencil.line")
+            suggestionRow("Summarize a document", "doc.text")
+            Text("Replies are generated on this iPad. Attached documents are read on this iPad too.")
+                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4)).padding(.top, 14)
+            Spacer(minLength: 0)
         }
-        .scrollDismissesKeyboard(.interactively)
+        .frame(maxWidth: 560, alignment: .leading)
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 28)
+    }
+
+    private func suggestionRow(_ title: String, _ icon: String) -> some View {
+        Button {
+            draft = title
+            composerFocused = true
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: icon)
+                    .font(.system(size: 17)).foregroundStyle(.white.opacity(0.75)).frame(width: 26)
+                Text(title).font(.system(size: 17)).foregroundStyle(.white.opacity(0.85))
+                Spacer()
+            }
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableButtonStyle())
     }
 
     private func suggestion(_ title: String, _ icon: String) -> some View {
@@ -258,8 +268,29 @@ struct ChatView: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
 
+            if agent.isEnabled {
+                HStack(spacing: 8) {
+                    Button {
+                        withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { showMentionMenu.toggle() }
+                    } label: {
+                        Text("@")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .frame(width: 34, height: 30)
+                            .liquidGlass(cornerRadius: 10)
+                    }
+                    .buttonStyle(PressableButtonStyle())
+                    Text("Agent mode").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+                    Spacer()
+                }
+                .padding(.horizontal, 6)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+
             HStack(alignment: .center, spacing: 4) {
-                Button { showImporter = true } label: {
+                Button {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.85)) { showAttachMenu.toggle() }
+                } label: {
                     Image(systemName: "plus")
                         .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(.white.opacity(0.75))
@@ -307,8 +338,28 @@ struct ChatView: View {
                     .padding(.horizontal, 14)
             }
         }
-        .padding(.horizontal, 28)
-        .padding(.bottom, 16)
+        .padding(.leading, 28)
+        .padding(.trailing, 28)
+        .padding(.bottom, 24)
+        .overlay(alignment: .bottomLeading) {
+            if showAttachMenu {
+                attachMenu
+                    .padding(.leading, 28)
+                    .padding(.bottom, 92)
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if showMentionMenu && agent.isEnabled {
+                mentionMenu
+                    .padding(.leading, 28)
+                    .padding(.bottom, 130)
+            }
+        }
+        .sheet(isPresented: $showPhotoPicker) {
+            PhotoPickerSheet { data in
+                Task { await importPhotoData(data) }
+            }
+        }
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: attachments.count)
     }
 
@@ -330,6 +381,101 @@ struct ChatView: View {
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
         .background(.white.opacity(0.07), in: Capsule())
+    }
+
+    private var attachMenu: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            attachRow("Photos", "photo") {
+                showAttachMenu = false
+                showPhotoPicker = true
+            }
+            attachRow("Files", "paperclip") {
+                showAttachMenu = false
+                showImporter = true
+            }
+        }
+        .padding(8)
+        .frame(width: 240)
+        .liquidGlass(cornerRadius: 22)
+        .transition(.scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity))
+    }
+
+    private func attachRow(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15))
+                    .frame(width: 34, height: 34)
+                    .background(.white.opacity(0.08), in: Circle())
+                Text(title).font(.system(size: 16))
+                Spacer()
+            }
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableButtonStyle())
+    }
+
+    /// Mention handles are the model name in lower case with no spaces or punctuation, such as "gemma".
+    private func mentionHandle(_ model: ModelDefinition) -> String {
+        model.name.lowercased().filter { $0.isLetter || $0.isNumber }
+    }
+
+    private func mentionedModel(in text: String) -> ModelDefinition? {
+        let lower = text.lowercased()
+        return models.models.first { model in
+            models.isInstalled(model) && lower.contains("@" + mentionHandle(model))
+        }
+    }
+
+    private func insertMention(_ token: String) {
+        let separator = draft.isEmpty || draft.hasSuffix(" ") ? "" : " "
+        draft += separator + token + " "
+        showMentionMenu = false
+        composerFocused = true
+    }
+
+    private var mentionMenu: some View {
+        let installed = models.models.filter { models.isInstalled($0) }
+        return VStack(alignment: .leading, spacing: 2) {
+            Text("Direct a message").font(.system(size: 10, weight: .bold)).tracking(1.4)
+                .foregroundStyle(.white.opacity(0.45)).padding(.horizontal, 8).padding(.top, 4)
+            mentionRow("@everyone", "All agent models")
+            ForEach(installed) { model in
+                mentionRow("@" + mentionHandle(model), agent.role(for: model.id).title)
+            }
+        }
+        .padding(8)
+        .frame(width: 260)
+        .liquidGlass(cornerRadius: 22)
+        .transition(.scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity))
+    }
+
+    private func mentionRow(_ token: String, _ detail: String) -> some View {
+        Button { insertMention(token) } label: {
+            HStack {
+                Text(token).font(.system(size: 15, weight: .medium))
+                Spacer()
+                Text(detail).font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
+            }
+            .padding(.horizontal, 8).padding(.vertical, 7)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableButtonStyle())
+    }
+
+    /// Loads a photo from the Photos picker into a temporary file, then runs the same extraction as Files.
+    private func importPhotoData(_ data: Data) async {
+        extractionStatus = "Reading photo"
+        defer { extractionStatus = nil }
+        do {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
+            try data.write(to: url, options: .atomic)
+            defer { try? FileManager.default.removeItem(at: url) }
+            attachments.append(try await DocumentExtractor.extract(from: url))
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     /// With no text or attachment, the send button opens voice mode, as in the reference app.
@@ -355,6 +501,10 @@ struct ChatView: View {
             router.conversationID = id
         }
         let prompt = text.isEmpty ? "Summarize the attached document." : text
+        // In agent mode, a mention directs this message to that model.
+        if agent.isEnabled, let target = mentionedModel(in: prompt) {
+            models.selectedModelID = target.id
+        }
         generation.send(prompt, attachments: attachments, in: id)
         draft = ""
         attachments = []
@@ -539,5 +689,41 @@ struct ModelPickerSheet: View {
             .navigationBarTitleDisplayMode(.inline)
         }
         .preferredColorScheme(.dark)
+    }
+}
+
+/// UIKit photo picker hosted in a sheet. The SwiftUI PhotosPickerItem type is
+/// missing from this build's PhotosUI SDK, so the picker goes through
+/// PHPickerViewController (proven present on the CI runner).
+struct PhotoPickerSheet: UIViewControllerRepresentable {
+    @Environment(\.dismiss) private var dismiss
+    var onPick: (Data) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIViewController(context: Context) -> PHPickerViewController {
+        var config = PHPickerConfiguration()
+        config.filter = .images
+        config.selectionLimit = 1
+        let picker = PHPickerViewController(configuration: config)
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: PHPickerViewController, context: Context) {}
+
+    final class Coordinator: NSObject, PHPickerViewControllerDelegate {
+        let parent: PhotoPickerSheet
+        init(_ parent: PhotoPickerSheet) { self.parent = parent }
+        func picker(_ picker: PHPickerViewController, didFinishPicking results: [PHPickerResult]) {
+            parent.dismiss()
+            guard let provider = results.first?.itemProvider,
+                  provider.canLoadObject(ofClass: UIImage.self) else { return }
+            provider.loadObject(ofClass: UIImage.self) { [onPick = parent.onPick] object, _ in
+                guard let image = object as? UIImage,
+                      let data = image.jpegData(compressionQuality: 0.9) else { return }
+                Task { @MainActor in onPick(data) }
+            }
+        }
     }
 }

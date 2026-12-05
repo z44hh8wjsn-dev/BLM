@@ -150,3 +150,41 @@ Implemented:
 
 Not verified: the live Hugging Face response format (huggingface.co is not reachable from this environment),
 size reporting in the index, compilation, and on-device behaviour. Tests use fixed sample data.
+
+## Full-screen fit fix
+
+- Root content keeps a 56 pt trailing inset (Layout.assistiveTouchInset) so an AssistiveTouch button docked on the right edge does not cover the header, send, or mic controls.
+- Root ZStack is clipped so the drifting backdrop cannot paint past the screen edges.
+- Chat composer bottom padding raised from 16 to 24 pt to clear the home indicator.
+- Not verified on device. If the right-hand black strip seen in the Voice screen persists, it comes from the LiveContainer window size, not the app layout.
+
+## Auto screen fitter
+
+- New `Components/Layout/AutoScreenFitter.swift`, wrapped around the root view in `App/BLMApp.swift`.
+- Windows at least 760 x 560 pt fill the screen at full scale. Smaller windows lay the app out at 760 x 560
+  and scale it down to fit, to a minimum of 50%, so nothing is cut off.
+- Scale logic is covered by `BLMTests/AutoScreenFitterTests.swift` (not run here).
+
+## Agent mode, attach menu, start screen
+
+Implemented:
+- Sidebar: sections sorted A to Z. New "Agent" entry (Core/Generation/AppRouter.swift, Features/Root/RootView.swift).
+- Agent setup (Core/Agent/AgentSettings.swift, Features/Agent/AgentView.swift): on/off toggle, Liquid Glass
+  setup popup. With fewer than 3 downloaded models it shows "You need to download at least 3 models".
+  With 3 or more it shows Leader / Builder / Off per installed model. Enabling requires one Leader.
+  Roles and the toggle are stored in UserDefaults.
+- Mention button above the chat bar, shown only when agent mode is on. Menu lists @everyone and one
+  @handle per installed model. Selecting one inserts the token into the draft.
+- A message containing a mention of an installed model is sent with that model selected. This changes
+  the global selected model.
+- "+" button opens a Liquid Glass menu with Photos (PhotosPicker, read through the same extraction
+  pipeline as Files) and Files.
+- Start screen: plain icon rows, matching the reference screenshot.
+
+Not implemented:
+- Camera, Plugins and Think harder from the reference menu. They have no backing feature in this app.
+- Multi-model collaboration. Leader and Builder roles are stored but do not yet change how replies are generated.
+- @everyone has no effect beyond the menu entry.
+
+Not verified: compilation, on-device layout, and the PhotosPicker flow. Tests in
+BLMTests/AgentSettingsTests.swift cover only the requirement rules, and have not been run.

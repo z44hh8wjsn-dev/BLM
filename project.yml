@@ -72,6 +72,8 @@ targets:
       - path: BLM/Core/Documents/FileExport.swift
       - path: BLM/Components/DesignSystem/Theme.swift
       - path: BLM/Core/Models/HubSearch.swift
+      - path: BLM/Components/Layout/AutoScreenFitter.swift
+      - path: BLM/Core/Agent/AgentSettings.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

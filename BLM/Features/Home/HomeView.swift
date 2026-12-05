@@ -51,7 +51,6 @@ struct HomeView: View {
         }
     }
 
-
     private var betaNotice: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
@@ -91,7 +90,6 @@ struct HomeView: View {
                 .strokeBorder(.white.opacity(0.12), lineWidth: 1)
         }
     }
-
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {

@@ -1,10 +1,7 @@
 import XCTest
 
 /// Unit tests for logic that does not need a model, a GPU, or a device.
-///
-/// These files are compiled directly into this logic-test bundle (see project.yml),
-/// deliberately WITHOUT linking the app target: the app's MLX/Metal frameworks abort
-/// at load on the iOS simulator, which would crash the test runner before any test runs.
+/// These have NOT been run yet. Run them with Product ▸ Test in Xcode on macOS.
 final class ThinkingFilterTests: XCTestCase {
     func testHidesCompletedThinkingBlock() {
         let result = ThinkingFilter.process("<think>plan the answer</think>Hello there.")
