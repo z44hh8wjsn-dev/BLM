@@ -33,7 +33,7 @@ enum ModelFolderValidator {
             case .noGGUFArtifact:
                 return "No downloadable single-file GGUF was found in this Hugging Face repository."
             case .unsupportedArchitecture(let type):
-                return "This model\u2019s architecture \u{201C}\(type)\u{201D} is not supported. Supported: \(ModelDefinition.supportedModelTypes.sorted().joined(separator: ", "))."
+                return "This model’s architecture “\(type)” is not supported. Supported: \(ModelDefinition.supportedModelTypes.sorted().joined(separator: ", "))."
             case .cancelled:
                 return "Download cancelled."
             }
