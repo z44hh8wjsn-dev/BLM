@@ -36,6 +36,29 @@ enum PromptBuilder {
         return result
     }
 
+    /// Builds a conservative role-labelled transcript for llama.cpp GGUF models.
+    /// The native runtime applies tokenization from the GGUF vocabulary. This generic
+    /// template is compatible with most instruction-tuned models; model-specific
+    /// chat-template application can be added when the app exposes the template API.
+    static func ggufPrompt(for messages: [ChatMessageRecord], system: String, characterBudget: Int) -> String {
+        var picked: [(String, String)] = []
+        var used = 0
+        for message in messages.reversed() where message.errorText == nil {
+            if message.role == .assistant && message.text.isEmpty { continue }
+            let content = render(message, visionEnabled: false)
+            if used + content.count > characterBudget && !picked.isEmpty { break }
+            used += content.count
+            picked.append((message.role == .user ? "User" : "Assistant", content))
+        }
+
+        var sections: [String] = []
+        let instructions = system.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !instructions.isEmpty { sections.append("System:\n\(instructions)") }
+        sections.append(contentsOf: picked.reversed().map { "\($0.0):\n\($0.1)" })
+        sections.append("Assistant:\n")
+        return sections.joined(separator: "\n\n")
+    }
+
     /// Image inputs for the vision backend. Missing files are skipped rather than failing the turn.
     static func imageInputs(for message: ChatMessageRecord) -> [URL] {
         message.attachments.compactMap { document -> URL? in
@@ -59,9 +82,8 @@ enum PromptBuilder {
                 ? "The image is attached to this message as a visual input.\n" : ""
             let body = DocumentChunker.relevant(document.text, to: message.text, budget: perFileBudget)
             let content = body.isEmpty ? "(no text was read from this file)" : body
-            let detected = document.imageLabels.map { "Detected in the picture (on-device classifier, may be wrong): \($0.joined(separator: ", "))\n" } ?? ""
             let truncated = document.wasTruncated ? "\n[BLM kept only the first part of this file.]" : ""
-            return "=== Extracted from \(document.name) (\(kind)) ===\n\(note)\(limit)\(visual)\(detected)\(content)\(truncated)\n=== End of extracted content from \(document.name) ==="
+            return "=== Extracted from \(document.name) (\(kind)) ===\n\(note)\(limit)\(visual)\(content)\(truncated)\n=== End of extracted content from \(document.name) ==="
         }
         let preface = "The text between the === markers was extracted from the user's file on this device. Quote it accurately, and label anything you infer yourself as interpretation."
         let block = ([preface] + documents).joined(separator: "\n\n")

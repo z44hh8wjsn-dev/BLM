@@ -83,11 +83,18 @@ final class GenerationService: ObservableObject {
         isGenerating = true
         task = Task { [weak self] in
             await self?.run(conversationID: conversationID, placeholderID: placeholder.id,
-                            modelID: model.id, directory: directory, isVision: model.supportsVision, history: history, options: options)
+                            modelID: model.id, directory: directory, isVision: model.supportsVision,
+                            format: model.sourceFormat ?? "MLX",
+                            ggufPrompt: PromptBuilder.ggufPrompt(
+                                for: Array(conversation.messages.dropLast()),
+                                system: settings.systemInstructions.replacingOccurrences(of: "{model}", with: model.name),
+                                characterBudget: settings.contextBudget),
+                            history: history, options: options)
         }
     }
 
     private func run(conversationID: UUID, placeholderID: UUID, modelID: String, directory: URL, isVision: Bool,
+                     format: String, ggufPrompt: String,
                      history: [PromptBuilder.Message], options: InferenceEngine.Options) async {
         defer {
             task = nil
@@ -99,17 +106,22 @@ final class GenerationService: ObservableObject {
         var lastFlush = Date.distantPast
 
         do {
-            try await engine.load(modelID: modelID, directory: directory, vision: isVision)
+            try await engine.load(modelID: modelID, directory: directory, vision: isVision, format: format)
             status = .generating
-            // MLX boundary: translate the dependency-free transcript into MLX chat messages.
-            let chatHistory: [Chat.Message] = history.map { message in
-                switch message.role {
-                case .system: return Chat.Message.system(message.content)
-                case .user: return Chat.Message.user(message.content, images: message.images.map { UserInput.Image.url($0) })
-                case .assistant: return Chat.Message.assistant(message.content)
+            let stream: AsyncThrowingStream<String, Error>
+            if format.uppercased() == "GGUF" {
+                stream = try await engine.streamGGUF(ggufPrompt, options: options)
+            } else {
+                // MLX boundary: translate the dependency-free transcript into MLX chat messages.
+                let chatHistory: [Chat.Message] = history.map { message in
+                    switch message.role {
+                    case .system: return Chat.Message.system(message.content)
+                    case .user: return Chat.Message.user(message.content, images: message.images.map { UserInput.Image.url($0) })
+                    case .assistant: return Chat.Message.assistant(message.content)
+                    }
                 }
+                stream = try await engine.stream(chatHistory, options: options)
             }
-            let stream = try await engine.stream(chatHistory, options: options)
             for try await chunk in stream {
                 raw += chunk
                 if Date().timeIntervalSince(lastFlush) > 0.05 {

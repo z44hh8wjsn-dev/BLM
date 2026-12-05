@@ -18,6 +18,7 @@ struct RootView: View {
                     topBar
                     detail
                 }
+                .padding(.trailing, Layout.assistiveTouchInset)
 
                 if router.isSidebarOpen {
                     Color.black.opacity(0.42)
@@ -77,7 +78,6 @@ struct RootView: View {
             case .library: LibraryView()
             case .tools: AIToolsView()
             case .voice: VoiceView()
-            case .agent: AgentView()
             case .settings: SettingsView()
             }
         }
@@ -122,10 +122,7 @@ struct SidebarView: View {
     @FocusState private var searchFocused: Bool
 
     private var open: Bool { router.isSidebarOpen }
-    /// Sidebar entries in A to Z order, excluding the chat entry which lives in the header.
-    private let sections = AppSection.allCases
-        .filter { $0 != .chat }
-        .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    private let sections = AppSection.allCases.filter { $0 != .chat }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {

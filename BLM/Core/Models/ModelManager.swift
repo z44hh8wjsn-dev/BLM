@@ -113,10 +113,17 @@ final class ModelManager: ObservableObject {
                 throw ManagerError.invalidRepository(repo)
             }
             let client = HubClient()
+            let patterns: [String]
+            if model.sourceFormat == "GGUF" {
+                guard let filename = model.artifactFilename else { throw ManagerError.noGGUFArtifact }
+                patterns = [filename]
+            } else {
+                patterns = ["*.safetensors", "*.json", "*.model", "*.txt", "*.jinja"]
+            }
             let snapshot = try await client.downloadSnapshot(
                 of: repoID,
                 revision: "main",
-                matching: ["*.safetensors", "*.json", "*.model", "*.txt", "*.jinja"],
+                matching: patterns,
                 progressHandler: { @MainActor progress in
                     self.states[model.id] = .downloading(progress.fractionCompleted)
                 })
@@ -125,10 +132,26 @@ final class ModelManager: ObservableObject {
             let destination = directory(for: model)
             try? fileManager.removeItem(at: destination)
             try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
-            for item in try fileManager.contentsOfDirectory(at: snapshot, includingPropertiesForKeys: nil) {
-                // Hub snapshots are symlinks into a blob cache. Resolve them so the copy is self-contained.
-                try fileManager.copyItem(at: item.resolvingSymlinksInPath(),
-                                         to: destination.appendingPathComponent(item.lastPathComponent))
+            if let enumerator = fileManager.enumerator(
+                at: snapshot,
+                includingPropertiesForKeys: [.isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) {
+                for case let item as URL in enumerator {
+                    let relativePath = String(item.path.dropFirst(snapshot.path.count + 1))
+                    let target = destination.appendingPathComponent(relativePath)
+                    let values = try? item.resourceValues(forKeys: [.isDirectoryKey])
+                    if values?.isDirectory == true {
+                        try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
+                    } else {
+                        try fileManager.createDirectory(
+                            at: target.deletingLastPathComponent(),
+                            withIntermediateDirectories: true
+                        )
+                        // Hub snapshots are symlinks into a blob cache. Resolve them so the copy is self-contained.
+                        try fileManager.copyItem(at: item.resolvingSymlinksInPath(), to: target)
+                    }
+                }
             }
             let type = try Self.validate(folder: destination)
             if let index = models.firstIndex(where: { $0.id == model.id }) {
@@ -146,11 +169,12 @@ final class ModelManager: ObservableObject {
             states[model.id] = .failed(error.localizedDescription)
         }
         refreshInstalled()
+        saveCustomModels()
     }
 
     // MARK: - Import
 
-    /// Imports an MLX-format model folder chosen with the document picker.
+    /// Imports an MLX folder or a single-file GGUF model folder chosen with the document picker.
     func importFolder(_ source: URL) throws -> ModelDefinition {
         let accessed = source.startAccessingSecurityScopedResource()
         defer { if accessed { source.stopAccessingSecurityScopedResource() } }
@@ -177,7 +201,8 @@ final class ModelManager: ObservableObject {
             summary: "Imported from local files (\(type)).",
             modelType: type,
             isBuiltIn: false,
-            supportsVision: ModelDefinition.visionModelTypes.contains(type) && Self.hasVisionConfig(folder: destination))
+            supportsVision: ModelDefinition.visionModelTypes.contains(type) && Self.hasVisionConfig(folder: destination),
+            sourceFormat: type == "gguf" ? "GGUF" : "MLX")
         models.append(definition)
         saveCustomModels()
         states[id] = .installed
@@ -207,7 +232,8 @@ final class ModelManager: ObservableObject {
 
     // MARK: - Validation
 
-    /// (doc moved) Returns the config's model_type.
+    /// Checks that a folder holds one supported GGUF file or a supported MLX model.
+    /// Returns "gguf" for llama.cpp models, otherwise the config's model_type.
     // MARK: - Validation
 
     /// Folder validation lives in ModelValidation.swift so the logic-test bundle can

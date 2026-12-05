@@ -1,13 +1,13 @@
 # BLM — on-device AI for iPad
 
-Native SwiftUI app for iPadOS. Replies are generated on the iPad by an MLX model that you download (or import) and keep on the device.
+Native SwiftUI app for iPadOS. Replies are generated on the iPad by an MLX or GGUF model that you download (or import) and keep on the device. MLX uses mlx-swift-lm; GGUF uses llama.cpp through the LlamaSwift package.
 
 - Bundle ID: `com.BLM.app`
 - Display name: BLM
 - Deployment target: iPadOS 17.0
 - Device target: iPad (iPad A16 / 6 GB RAM is the design baseline)
 
-**Status: source complete, NOT yet compiled or run.** This project was written in an environment without Xcode. See `BUILD-REPORT.md` for exactly what has and hasn't been verified.
+**Status: source updated, NOT yet compiled or run.** This project was edited in an environment without Xcode. See `BUILD-REPORT.md` for exactly what has and hasn't been verified.
 
 ## Requirements
 
@@ -60,10 +60,21 @@ BLM/
 
 ### Models
 
-- **Downloads** use `HubClient.downloadSnapshot` from `swift-huggingface`, restricted to `*.safetensors`, JSON, and tokenizer files. Files are copied into `Application Support/BLM/Models/<id>/`, which is excluded from iCloud backup.
-- **Validation** checks for `config.json`, a tokenizer, and `.safetensors` weights. It also checks `model_type` against the architectures this build supports. GGUF folders are rejected with a clear message.
-- **Import** takes a folder from Files through a security-scoped picker, validates it, and copies it into app storage.
+- **MLX downloads** use `HubClient.downloadSnapshot` from `swift-huggingface`, restricted to `*.safetensors`, JSON, and tokenizer files.
+- **GGUF downloads** select one complete `.gguf` artifact from the Hugging Face repository (preferring common Q4 quantizations) and download only that file. Split GGUF repositories and vision projector sidecars are not selected automatically.
+- **Validation** checks MLX config/tokenizer/weights or one non-empty GGUF file.
+- **Inference** routes MLX folders to mlx-swift-lm and GGUF files to llama.cpp with Metal layers enabled. GGUF generation currently uses a conservative generic role-labelled prompt and greedy token selection; model-specific chat-template application and temperature sampling are not yet wired.
+- **Import** takes a folder from Files through a security-scoped picker, validates it, and copies it into app storage. A GGUF import folder must contain exactly one `.gguf` file.
 - **Storage check**: a download is refused before it starts if free space is clearly insufficient.
+
+### Using a Hugging Face GGUF model
+
+1. Open **Models** and choose **GGUF**.
+2. Search for a model or publisher. Open a result to inspect the selected file and estimated memory use.
+3. BLM chooses one complete file, preferring a common Q4 quantization when available. Tap **Download model**.
+4. After installation, tap **Use for chat** and open Chat.
+
+The current GGUF path is for single-file text models. It does not automatically fetch split shards or `mmproj` sidecars. A model may still be too large for the iPad's available memory even if its file downloads successfully.
 
 ### Recommendations
 
@@ -80,7 +91,8 @@ BLM/
 | Speech recognition | Uses Apple's on-device recognition when the language supports it. Otherwise Apple may process audio on its servers, and the app says so. |
 | Context length | History is trimmed by character budget (default 6,000). Full context-window management is not implemented. |
 | Model catalog | Repository IDs are taken from the starter project and from `mlx-swift-lm`'s registry. Confirm each repo exists on Hugging Face before release. |
-| iPad layout | Written for landscape and portrait with `NavigationSplitView`. Not yet checked visually on device. |
+| iPad layout | Root fitting no longer scales a fixed 760×560 canvas. It fills the live scene bounds so SwiftUI can adapt to rotation, Split View, Stage Manager and resized windows. Still requires on-device visual verification. |
+| GGUF | Single-file GGUF text models are routed through llama.cpp. Multimodal GGUF, split-file downloads, model-specific chat templates and sampling controls are not yet implemented. |
 
 ## Privacy
 

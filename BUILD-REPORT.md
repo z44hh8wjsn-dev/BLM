@@ -2,13 +2,13 @@
 
 ## Environment used for this work
 
-Linux container. **No Xcode, no Swift toolchain, no iOS SDK, no iPad, and no access to huggingface.co.** Nothing here has been compiled or run on a device.
+Linux container with Swift 6.2 available for parser-only checks. **No Xcode, iOS SDK, iPad, or access to huggingface.co.** Nothing here has been compiled or run on a device.
 
 ## What was verified
 
 | Check | Result |
 |---|---|
-| Swift syntax, all 27 `.swift` files (tree-sitter Swift grammar) | Pass: 0 parse errors |
+| Swift syntax, all 38 `.swift` files (`swiftc -frontend -parse`) | Pass: 0 parse errors |
 | `project.yml` parses as YAML | Pass |
 | `mlx-swift-lm` API used by `InferenceEngine` (`LLMModelFactory.loadContainer(from:using:)`, `ChatSession.streamResponse(to:)`, `GenerateParameters`, `Chat.Message`, `Memory.cacheLimit`, `Memory.clearCache`, `ModelContainer`) | Checked against the upstream source on `main` |
 | `HubClient.downloadSnapshot(of:revision:matching:progressHandler:)` usage | Checked against the mlx-swift-lm documentation example. Not checked against swift-huggingface source. |
@@ -165,67 +165,14 @@ size reporting in the index, compilation, and on-device behaviour. Tests use fix
   and scale it down to fit, to a minimum of 50%, so nothing is cut off.
 - Scale logic is covered by `BLMTests/AutoScreenFitterTests.swift` (not run here).
 
-## Agent mode, attach menu, start screen
 
-Implemented:
-- Sidebar: sections sorted A to Z. New "Agent" entry (Core/Generation/AppRouter.swift, Features/Root/RootView.swift).
-- Agent setup (Core/Agent/AgentSettings.swift, Features/Agent/AgentView.swift): on/off toggle, Liquid Glass
-  setup popup. With fewer than 3 downloaded models it shows "You need to download at least 3 models".
-  With 3 or more it shows Leader / Builder / Off per installed model. Enabling requires one Leader.
-  Roles and the toggle are stored in UserDefaults.
-- Mention button above the chat bar, shown only when agent mode is on. Menu lists @everyone and one
-  @handle per installed model. Selecting one inserts the token into the draft.
-- A message containing a mention of an installed model is sent with that model selected. This changes
-  the global selected model.
-- "+" button opens a Liquid Glass menu with Photos (PhotosPicker, read through the same extraction
-  pipeline as Files) and Files.
-- Start screen: plain icon rows, matching the reference screenshot.
+## GGUF runtime and adaptive-screen update (2026-12-05)
 
-Not implemented:
-- Camera, Plugins and Think harder from the reference menu. They have no backing feature in this app.
-- Multi-model collaboration. Leader and Builder roles are stored but do not yet change how replies are generated.
-- @everyone has no effect beyond the menu entry.
-
-Not verified: compilation, on-device layout, and the PhotosPicker flow. Tests in
-BLMTests/AgentSettingsTests.swift cover only the requirement rules, and have not been run.
-
-## Auto screen fitter, rebuilt
-
-- Removed the 56 pt trailing inset from RootView. It left a dark band on the right edge of the screen.
-- AutoScreenFitter chooses the design size by orientation: landscape 1180 x 820, portrait 820 x 1180.
-- When the window is at least the design size, content is laid out at the window's full size and fills it.
-- When the window is smaller, content is laid out at window size divided by the uniform scale, then scaled
-  down, so it still fills the window exactly. Scale is clamped at 50%.
-- Fonts and fixed element sizes do not grow above their design values. Layout fills the window, but text does not enlarge.
-- Not verified on device.
-
-## Search all Hugging Face models, with warnings
-
-- Models screen: new "Hugging Face" source searches every model on the Hub (no library filter). MLX and GGUF tabs remain.
-- Sort: Downloads, Likes, or Recently updated. An empty query lists the top results.
-- Results are classified as MLX, GGUF, or Other. Other (for example transformers or safetensors without MLX) is listed but cannot run in this app.
-- Warnings on each card (ModelWarnings):
-  - Blocking: not a chat model, runtime unsupported, or memory likely too large.
-  - Caution: memory tight, or not enough free storage.
-  - Info: size not reported, compatibility confirmed after download, or gated access.
-- Downloads with caution or blocking warnings ask the user to confirm first ("Download anyway").
-- Model detail page still starts downloads directly, without this confirmation (not yet changed).
-- Not verified: the live Hub response format, and on-device behaviour. Tests cover parsing and warning rules and have not been run.
-
-## Start screen, composer, image analysis, thinking dots
-
-- Start screen: greeting "What can I help with?" with a sparkle mark, and horizontal suggestion pills
-  above the input (Components/... ChatView emptyState and suggestionPill).
-- Composer: glass pill with +, text field, mic and send. The ring around the composer is removed.
-- Edge glow: black-and-white glow along the bottom and top edges (Components/Animations/EdgeGlow.swift).
-  It drifts slowly and stops under Reduce Motion.
-- Image analysis on attach: Vision's on-device classifier (VNClassifyImageRequest) labels each image
-  (confidence 0.2 or more, up to six labels). Labels show on the chip and go into the prompt as
-  "Detected in the picture (on-device classifier, may be wrong)".
-- Status while attaching: "Analyzing <file>" for images, "Reading <file>" for documents.
-- Sending an image: the reply placeholder shows "Analyzing image" with wave dots until the first token.
-- Thinking: Gemini-style wave dots (Components/Animations/WaveDots.swift) placed in front of "Thinking".
-  "Writing" is removed. While text streams, only the dots show.
-- Attach menu: round Photos and Files tiles in a glass panel.
-
-Not verified: compilation, on-device layout, the glow appearance, classifier label quality and speed.
+- Added the `LlamaSwift` package (`mattt/llama.swift` 3.x), which re-exports llama.cpp's C API and provides the upstream iOS device XCFramework.
+- `InferenceEngine` now routes `.gguf` files to llama.cpp and keeps the existing MLX path for `.safetensors` repositories. GGUF uses Metal GPU layers, a conservative 2K context, a 512-token prefill batch, and greedy token selection.
+- Hugging Face GGUF search results now select one complete single-file GGUF artifact (preferring common Q4 variants), download only that artifact, and validate it before installation. Split GGUF repositories and multimodal projector sidecars are intentionally not auto-downloaded.
+- Imported model folders can contain one non-empty `.gguf` file. The GGUF path currently uses a generic role-labelled prompt; model-specific chat-template application and temperature sampling are not yet connected.
+- Replaced the fixed 760×560 scale canvas in `AutoScreenFitter` with live scene-bound sizing. The view no longer applies `scaleEffect`, so SwiftUI can lay out against current portrait/landscape, Split View, Stage Manager and resized-window dimensions.
+- Added/updated tests for live scene sizing, GGUF repository artifact selection, GGUF folder validation and role-labelled prompts.
+- Updated the CI workflow to build for a generic iOS device. Simulator tests are skipped because the selected upstream llama.swift XCFramework has no iOS Simulator slice.
+- **Not verified:** no Xcode/iOS SDK or iPad was available here. The Swift sources pass parser-only syntax checks and `project.yml` parses as YAML; package resolution, type-checking, compilation, tests, model downloads, inference, and on-device layout still require Xcode and a real iPad. This is a source update, not a verified IPA.

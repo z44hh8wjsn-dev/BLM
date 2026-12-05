@@ -22,6 +22,9 @@ packages:
   SwiftTransformers:
     url: https://github.com/huggingface/swift-transformers
     from: 1.3.0
+  LlamaSwift:
+    url: https://github.com/mattt/llama.swift
+    from: 3.0.0
 targets:
   BLM:
     type: application
@@ -41,6 +44,8 @@ targets:
         product: HuggingFace
       - package: SwiftTransformers
         product: Tokenizers
+      - package: LlamaSwift
+        product: LlamaSwift
     info:
       path: BLM/Info.plist
     entitlements:
@@ -56,8 +61,9 @@ targets:
     type: bundle.unit-test
     platform: iOS
     # Logic-test bundle: compiles the dependency-free sources directly and does
-    # NOT link the app target. The app's MLX/Metal frameworks abort at load on the
-    # iOS simulator, which crashes an app-hosted test runner before any test runs.
+    # NOT link the app target. The app targets MLX/Metal/llama.cpp frameworks whose
+    # C++ static initializers abort at load on the iOS simulator, which would crash
+    # an app-hosted test runner before any test runs.
     sources:
       - path: BLMTests
       - path: BLM/Core/Generation/PromptBuilder.swift
@@ -65,16 +71,14 @@ targets:
       - path: BLM/Core/Storage/AppPaths.swift
       - path: BLM/Core/Device/DeviceProfile.swift
       - path: BLM/Core/Models/ModelCatalog.swift
-      - path: BLM/Core/Models/ModelValidation.swift
       - path: BLM/Components/Animations/LiquidBubble.swift
       - path: BLM/Core/Documents/DocumentChunker.swift
       - path: BLM/Core/Documents/DocumentExtractor.swift
       - path: BLM/Core/Documents/FileExport.swift
       - path: BLM/Components/DesignSystem/Theme.swift
       - path: BLM/Core/Models/HubSearch.swift
+      - path: BLM/Core/Models/ModelValidation.swift
       - path: BLM/Components/Layout/AutoScreenFitter.swift
-      - path: BLM/Core/Agent/AgentSettings.swift
-      - path: BLM/Core/Models/ModelWarnings.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

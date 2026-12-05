@@ -93,7 +93,6 @@ struct SettingsView: View {
                     }
                 }
 
-
                 Section {
                     LabeledContent("Version", value: Self.version)
                     LabeledContent("Build", value: Self.build)

@@ -9,7 +9,6 @@ struct BLMApp: App {
     @StateObject private var models: ModelManager
     @StateObject private var generation: GenerationService
     @StateObject private var speech = SpeechService()
-    @StateObject private var agent = AgentSettings()
 
     init() {
         let settings = AppSettings()
@@ -35,7 +34,6 @@ struct BLMApp: App {
                 .environmentObject(models)
                 .environmentObject(generation)
                 .environmentObject(speech)
-                .environmentObject(agent)
                 .preferredColorScheme(settings.appearance.colorScheme)
                 .tint(settings.accent.color)
                 .onAppear { models.localOnlyMode = settings.localOnly }

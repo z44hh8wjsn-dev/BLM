@@ -30,11 +30,13 @@ final class HubSearchTests: XCTestCase {
         XCTAssertEqual(model.downloadSizeGB, 1.8, accuracy: 0.001)
     }
 
-    func testGGUFResultIsListedButNotRunnable() throws {
+    func testGGUFResultSelectsSingleFileAndIsRunnable() throws {
         let model = ModelDefinition.fromHub(try decode()[1])
         XCTAssertEqual(model.sourceFormat, "GGUF")
-        XCTAssertFalse(model.isRunnableHere)
+        XCTAssertEqual(model.artifactFilename, "qwen-Q4_K_M.gguf")
+        XCTAssertTrue(model.isRunnableHere)
         XCTAssertEqual(model.parameterCount, "7B")
+        XCTAssertEqual(model.downloadSizeGB, 4.6, accuracy: 0.001)
     }
 
     func testUnknownSizeIsNotClassifiedByFit() {
@@ -57,41 +59,5 @@ final class HubSearchTests: XCTestCase {
         let profile = DeviceProfile(machineIdentifier: "t", physicalMemoryGB: 6, systemVersion: "t",
                                     freeStorageBytes: 100_000_000_000, totalStorageBytes: 0)
         XCTAssertNotNil(profile.memoryWarning(for: model))
-    }
-
-    func testNonMLXNonGGUFResultIsNotRunnable() throws {
-        let json = #"[{"id":"org/Some-Model-1B","downloads":3,"library_name":"transformers","tags":["transformers"],"siblings":[{"rfilename":"model.safetensors","size":2000000000}]}]"#
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let summary = try decoder.decode([HubSearch.Summary].self, from: Data(json.utf8))[0]
-        let model = ModelDefinition.fromHub(summary)
-        XCTAssertEqual(model.sourceFormat, "Other")
-        XCTAssertFalse(model.isRunnableHere)
-    }
-
-    func testGatedFlagDecodesFromStringAndBool() throws {
-        let json = #"[{"id":"a/b","gated":"auto","siblings":[]},{"id":"c/d","gated":false,"siblings":[]}]"#
-        let decoder = JSONDecoder()
-        decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let items = try decoder.decode([HubSearch.Summary].self, from: Data(json.utf8))
-        XCTAssertEqual(ModelDefinition.fromHub(items[0]).gated, true)
-        XCTAssertEqual(ModelDefinition.fromHub(items[1]).gated, false)
-    }
-
-    func testNonChatPipelineIsBlocking() {
-        var model = ModelDefinition.builtIn[0]
-        model.pipelineTag = "image-classification"
-        let profile = DeviceProfile(machineIdentifier: "t", physicalMemoryGB: 6, systemVersion: "t",
-                                    freeStorageBytes: 100_000_000_000, totalStorageBytes: 0)
-        let warnings = ModelWarnings.evaluate(model, device: profile, installed: true)
-        XCTAssertTrue(warnings.contains { $0.level == .blocking })
-    }
-
-    func testLargeModelNeedsConfirmation() {
-        var model = ModelDefinition.builtIn[0]
-        model.downloadSizeGB = 40
-        let profile = DeviceProfile(machineIdentifier: "t", physicalMemoryGB: 6, systemVersion: "t",
-                                    freeStorageBytes: 100_000_000_000, totalStorageBytes: 0)
-        XCTAssertTrue(ModelWarnings.needsConfirmation(ModelWarnings.evaluate(model, device: profile, installed: false)))
     }
 }
