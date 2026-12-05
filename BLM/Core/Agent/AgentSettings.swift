@@ -65,7 +65,7 @@ final class AgentSettings: ObservableObject {
     }
 
     /// Why agent mode cannot run yet, or nil when it is ready.
-    static func requirement(installedCount: Int, hasLeader: Bool) -> String? {
+    nonisolated static func requirement(installedCount: Int, hasLeader: Bool) -> String? {
         if installedCount < minimumModels {
             return "You need to download at least \(minimumModels) models before agent mode can run."
         }
