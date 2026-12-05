@@ -18,7 +18,6 @@ struct RootView: View {
                     topBar
                     detail
                 }
-                .padding(.trailing, Layout.assistiveTouchInset)
 
                 if router.isSidebarOpen {
                     Color.black.opacity(0.42)

@@ -2,12 +2,6 @@ import SwiftUI
 
 /// The app's monochrome palette. Everything in the interface is built from these neutrals.
 /// The only colour is the voice bubble's internal light, which follows the reference video.
-/// Shared layout constants.
-enum Layout {
-    /// Room kept clear on the trailing edge so an AssistiveTouch button docked there does not cover controls.
-    static let assistiveTouchInset: CGFloat = 56
-}
-
 enum Palette {
     static let black = Color.black
     static let charcoal = Color(white: 0.07)

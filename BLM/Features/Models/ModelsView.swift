@@ -5,15 +5,18 @@ struct ModelsView: View {
     @State private var device = DeviceProfile.current()
     @State private var source: SourceChoice = .library
     @State private var query = ""
+    @State private var sort: HubSearch.Sort = .downloads
     @State private var fitFilter: FitFilter = .usable
     @State private var hubResults: [ModelDefinition] = []
     @State private var hubStatus: HubStatus = .idle
     @State private var showImporter = false
     @State private var importError: String?
     @State private var pendingDelete: ModelDefinition?
+    @State private var pendingDownload: ModelDefinition?
 
     enum SourceChoice: String, CaseIterable, Identifiable {
         case library = "Library"
+        case all = "Hugging Face"
         case mlx = "MLX"
         case gguf = "GGUF"
 
@@ -22,6 +25,7 @@ struct ModelsView: View {
         var format: HubSearch.Format? {
             switch self {
             case .library: return nil
+            case .all: return .any
             case .mlx: return .mlx
             case .gguf: return .gguf
             }
@@ -39,8 +43,7 @@ struct ModelsView: View {
 
         func includes(_ model: ModelDefinition, device: DeviceProfile) -> Bool {
             let fit = device.fit(for: model)
-            var runnable = true
-            if case .unsupported = model.runtimeStatus { runnable = false }
+            let runnable = model.isRunnableHere
             switch self {
             case .usable: return runnable && (fit == .comfortable || fit == .tight)
             case .recommended: return runnable && fit == .comfortable
@@ -52,15 +55,14 @@ struct ModelsView: View {
     }
 
     enum HubStatus: Equatable {
-        case idle
         case loading
         case loaded(Int)
         case failed(String)
         case offline
     }
 
-    /// Changing source or query restarts the search task.
-    private var searchKey: String { "\(source.rawValue)|\(query)" }
+    /// Changing source, query or sort restarts the search task.
+    private var searchKey: String { "\(source.rawValue)|\(query)|\(sort.rawValue)" }
 
     private var libraryList: [ModelDefinition] {
         let needle = query.trimmingCharacters(in: .whitespaces)
@@ -78,13 +80,13 @@ struct ModelsView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     PageHeader(eyebrow: "Local model library", title: "Models",
-                               subtitle: "Search Hugging Face for MLX or GGUF models, or use the ones already on this iPad.")
+                               subtitle: "Search all of Hugging Face, or use the models already on this iPad. Warnings estimate whether each model will run here.")
                     recommendations
                     sourcePicker
                     searchRow
                     if source == .library { fitFilterBar }
                     results
-                    Text("Searches go to huggingface.co with only the search text and format. Downloads come from Hugging Face. Compatibility for search results is checked after download.")
+                    Text("Searches go to huggingface.co with only the search text, format and sort order. Downloads come from Hugging Face. Warnings are estimates from this iPad's memory and storage.")
                         .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
                 }
                 .padding(28)
@@ -113,7 +115,21 @@ struct ModelsView: View {
             } message: {
                 Text("This removes the downloaded files from this iPad. You can download them again later.")
             }
+            .confirmationDialog("Download with warnings?", isPresented: Binding(get: { pendingDownload != nil }, set: { if !$0 { pendingDownload = nil } }), titleVisibility: .visible) {
+                Button("Download anyway") {
+                    if let model = pendingDownload { models.download(model) }
+                    pendingDownload = nil
+                }
+                Button("Cancel", role: .cancel) { pendingDownload = nil }
+            } message: {
+                Text(downloadWarningText)
+            }
         }
+    }
+
+    private var downloadWarningText: String {
+        guard let model = pendingDownload else { return "" }
+        return warnings(for: model).map(\.text).joined(separator: "\n")
     }
 
     // MARK: - Search
@@ -121,18 +137,12 @@ struct ModelsView: View {
     private func runHubSearch() async {
         guard let format = source.format else {
             hubResults = []
-            hubStatus = .idle
+            hubStatus = .loaded(0)
             return
         }
-        let needle = query.trimmingCharacters(in: .whitespaces)
         guard !models.localOnlyMode else {
             hubResults = []
             hubStatus = .offline
-            return
-        }
-        guard needle.count >= 2 else {
-            hubResults = []
-            hubStatus = .idle
             return
         }
         hubStatus = .loading
@@ -140,7 +150,7 @@ struct ModelsView: View {
         try? await Task.sleep(for: .milliseconds(450))
         guard !Task.isCancelled else { return }
         do {
-            let summaries = try await HubSearch.search(needle, format: format)
+            let summaries = try await HubSearch.search(query.trimmingCharacters(in: .whitespaces), format: format, sort: sort)
             guard !Task.isCancelled else { return }
             hubResults = summaries.map(ModelDefinition.fromHub)
             hubStatus = .loaded(hubResults.count)
@@ -196,7 +206,7 @@ struct ModelsView: View {
         HStack(spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.4))
-                TextField(source == .library ? "Search installed and built-in models" : "Search Hugging Face \(source.rawValue) models",
+                TextField(source == .library ? "Search installed and built-in models" : "Search Hugging Face",
                           text: $query)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -241,8 +251,8 @@ struct ModelsView: View {
 
     @ViewBuilder
     private var results: some View {
-        if let format = source.format {
-            hubSection(format)
+        if source.format != nil {
+            hubSection
         } else {
             librarySection
         }
@@ -263,12 +273,10 @@ struct ModelsView: View {
     }
 
     @ViewBuilder
-    private func hubSection(_ format: HubSearch.Format) -> some View {
+    private var hubSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            sectionHeader("Hugging Face · \(format.rawValue)", trailing: "")
+            hubHeader
             switch hubStatus {
-            case .idle:
-                hint("Type at least two letters. Results are sorted by downloads.")
             case .loading:
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
@@ -276,7 +284,7 @@ struct ModelsView: View {
                 }
             case .loaded(let count):
                 if count == 0 {
-                    hint("No \(format.rawValue) models matched “\(query)”.")
+                    hint(query.isEmpty ? "No models were returned." : "No models matched “\(query)”.")
                 } else {
                     ForEach(hubResults) { model in
                         modelCard(model).transition(.opacity.combined(with: .move(edge: .bottom)))
@@ -293,6 +301,25 @@ struct ModelsView: View {
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: hubResults.map(\.id))
+    }
+
+    private var hubHeader: some View {
+        HStack {
+            Text("Hugging Face · \(source.format?.rawValue ?? "")".uppercased())
+                .font(.system(size: 10, weight: .bold)).tracking(1.6)
+                .foregroundStyle(.white.opacity(0.42))
+            Spacer()
+            Menu {
+                Picker("Sort", selection: $sort) {
+                    ForEach(HubSearch.Sort.allCases) { option in
+                        Text(option.title).tag(option)
+                    }
+                }
+            } label: {
+                Label(sort.title, systemImage: "arrow.up.arrow.down")
+                    .font(.system(size: 11, weight: .semibold))
+            }
+        }
     }
 
     private func sectionHeader(_ title: String, trailing: String) -> some View {
@@ -312,6 +339,10 @@ struct ModelsView: View {
     }
 
     // MARK: - Cards
+
+    private func warnings(for model: ModelDefinition) -> [ModelWarning] {
+        ModelWarnings.evaluate(model, device: device, installed: models.isInstalled(model))
+    }
 
     private func modelCard(_ model: ModelDefinition) -> some View {
         GlassPanel {
@@ -337,12 +368,14 @@ struct ModelsView: View {
                         chip(model.sizeKnown ? model.sizeLabel : "Size unknown")
                         chip(device.fit(for: model).label)
                         chip(model.sourceFormat ?? "MLX")
+                        if let tag = model.pipelineTag { chip(tag) }
                         if !model.isBuiltIn { chip("Imported") }
                     }
                 }
-                ForEach(warnings(for: model), id: \.self) { warning in
-                    Label(warning, systemImage: "exclamationmark.triangle")
-                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.75))
+                ForEach(warnings(for: model)) { warning in
+                    Label(warning.text, systemImage: icon(for: warning.level))
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(warning.level == .blocking ? 0.9 : 0.7))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 actions(model)
@@ -351,9 +384,12 @@ struct ModelsView: View {
         }
     }
 
-    private func warnings(for model: ModelDefinition) -> [String] {
-        guard !models.isInstalled(model) else { return [] }
-        return [device.storageWarning(for: model), device.memoryWarning(for: model)].compactMap { $0 }
+    private func icon(for level: ModelWarning.Level) -> String {
+        switch level {
+        case .blocking: return "xmark.octagon"
+        case .caution: return "exclamationmark.triangle"
+        case .info: return "info.circle"
+        }
     }
 
     @ViewBuilder
@@ -395,7 +431,7 @@ struct ModelsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text(message).font(.system(size: 11)).foregroundStyle(.white.opacity(0.75))
                 if model.repo != nil, model.isRunnableHere {
-                    Button { models.download(model) } label: {
+                    Button { requestDownload(model) } label: {
                         Label("Retry download", systemImage: "arrow.clockwise").font(.system(size: 12, weight: .semibold))
                     }
                 }
@@ -407,7 +443,7 @@ struct ModelsView: View {
                     .fixedSize(horizontal: false, vertical: true)
             case .ready, .checkAfterDownload:
                 if model.repo != nil {
-                    Button { models.download(model) } label: {
+                    Button { requestDownload(model) } label: {
                         HStack {
                             Image(systemName: "arrow.down.circle.fill")
                             Text("Download model")
@@ -425,6 +461,15 @@ struct ModelsView: View {
                         .font(.system(size: 11)).foregroundStyle(Palette.secondaryText)
                 }
             }
+        }
+    }
+
+    /// Downloads straight away when there are no warnings. Otherwise asks the user to confirm first.
+    private func requestDownload(_ model: ModelDefinition) {
+        if ModelWarnings.needsConfirmation(warnings(for: model)) {
+            pendingDownload = model
+        } else {
+            models.download(model)
         }
     }
 

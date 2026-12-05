@@ -188,3 +188,44 @@ Not implemented:
 
 Not verified: compilation, on-device layout, and the PhotosPicker flow. Tests in
 BLMTests/AgentSettingsTests.swift cover only the requirement rules, and have not been run.
+
+## Auto screen fitter, rebuilt
+
+- Removed the 56 pt trailing inset from RootView. It left a dark band on the right edge of the screen.
+- AutoScreenFitter chooses the design size by orientation: landscape 1180 x 820, portrait 820 x 1180.
+- When the window is at least the design size, content is laid out at the window's full size and fills it.
+- When the window is smaller, content is laid out at window size divided by the uniform scale, then scaled
+  down, so it still fills the window exactly. Scale is clamped at 50%.
+- Fonts and fixed element sizes do not grow above their design values. Layout fills the window, but text does not enlarge.
+- Not verified on device.
+
+## Search all Hugging Face models, with warnings
+
+- Models screen: new "Hugging Face" source searches every model on the Hub (no library filter). MLX and GGUF tabs remain.
+- Sort: Downloads, Likes, or Recently updated. An empty query lists the top results.
+- Results are classified as MLX, GGUF, or Other. Other (for example transformers or safetensors without MLX) is listed but cannot run in this app.
+- Warnings on each card (ModelWarnings):
+  - Blocking: not a chat model, runtime unsupported, or memory likely too large.
+  - Caution: memory tight, or not enough free storage.
+  - Info: size not reported, compatibility confirmed after download, or gated access.
+- Downloads with caution or blocking warnings ask the user to confirm first ("Download anyway").
+- Model detail page still starts downloads directly, without this confirmation (not yet changed).
+- Not verified: the live Hub response format, and on-device behaviour. Tests cover parsing and warning rules and have not been run.
+
+## Start screen, composer, image analysis, thinking dots
+
+- Start screen: greeting "What can I help with?" with a sparkle mark, and horizontal suggestion pills
+  above the input (Components/... ChatView emptyState and suggestionPill).
+- Composer: glass pill with +, text field, mic and send. The ring around the composer is removed.
+- Edge glow: black-and-white glow along the bottom and top edges (Components/Animations/EdgeGlow.swift).
+  It drifts slowly and stops under Reduce Motion.
+- Image analysis on attach: Vision's on-device classifier (VNClassifyImageRequest) labels each image
+  (confidence 0.2 or more, up to six labels). Labels show on the chip and go into the prompt as
+  "Detected in the picture (on-device classifier, may be wrong)".
+- Status while attaching: "Analyzing <file>" for images, "Reading <file>" for documents.
+- Sending an image: the reply placeholder shows "Analyzing image" with wave dots until the first token.
+- Thinking: Gemini-style wave dots (Components/Animations/WaveDots.swift) placed in front of "Thinking".
+  "Writing" is removed. While text streams, only the dots show.
+- Attach menu: round Photos and Files tiles in a glass panel.
+
+Not verified: compilation, on-device layout, the glow appearance, classifier label quality and speed.

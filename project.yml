@@ -74,6 +74,7 @@ targets:
       - path: BLM/Core/Models/HubSearch.swift
       - path: BLM/Components/Layout/AutoScreenFitter.swift
       - path: BLM/Core/Agent/AgentSettings.swift
+      - path: BLM/Core/Models/ModelWarnings.swift
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

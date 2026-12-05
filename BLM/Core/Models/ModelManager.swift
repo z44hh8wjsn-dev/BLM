@@ -207,6 +207,9 @@ final class ModelManager: ObservableObject {
 
     // MARK: - Validation
 
+    /// (doc moved) Returns the config's model_type.
+    // MARK: - Validation
+
     /// Folder validation lives in ModelValidation.swift so the logic-test bundle can
     /// compile it without the app target. Kept here as a thin wrapper for call sites.
     nonisolated static func validate(folder: URL) throws -> String {

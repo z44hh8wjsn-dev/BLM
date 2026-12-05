@@ -1,14 +1,47 @@
 import Foundation
 
-/// Searches the public Hugging Face model index. Only the search text and the format filter are sent.
-/// Results are summaries. A result is only checked for compatibility after its files are downloaded.
+/// Searches the public Hugging Face model index. Only the search text, format filter and sort order are sent.
+/// Results are summaries. Compatibility is judged from their metadata, and confirmed after download.
 enum HubSearch {
     enum Format: String, CaseIterable, Identifiable {
+        case any = "All"
         case mlx = "MLX"
         case gguf = "GGUF"
 
         var id: String { rawValue }
-        var hubFilter: String { rawValue.lowercased() }
+
+        /// The Hub library filter, or nil to search every model.
+        var hubFilter: String? {
+            switch self {
+            case .any: return nil
+            case .mlx: return "mlx"
+            case .gguf: return "gguf"
+            }
+        }
+    }
+
+    enum Sort: String, CaseIterable, Identifiable {
+        case downloads
+        case likes
+        case recent
+
+        var id: String { rawValue }
+
+        var title: String {
+            switch self {
+            case .downloads: return "Downloads"
+            case .likes: return "Likes"
+            case .recent: return "Recently updated"
+            }
+        }
+
+        var hubValue: String {
+            switch self {
+            case .downloads: return "downloads"
+            case .likes: return "likes"
+            case .recent: return "lastModified"
+            }
+        }
     }
 
     enum Failure: LocalizedError {
@@ -25,11 +58,28 @@ enum HubSearch {
         }
     }
 
+    /// The Hub reports `gated` as false, or as a string such as "auto" or "manual" when access needs approval.
+    enum Gate: Decodable {
+        case open
+        case gated
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.singleValueContainer()
+            if let flag = try? container.decode(Bool.self) {
+                self = flag ? .gated : .open
+            } else {
+                self = .gated
+            }
+        }
+    }
+
     struct Summary: Decodable {
         let id: String
         let downloads: Int?
         let likes: Int?
         let libraryName: String?
+        let pipelineTag: String?
+        let gated: Gate?
         let tags: [String]?
         let siblings: [Sibling]?
 
@@ -49,22 +99,30 @@ enum HubSearch {
             (siblings ?? []).contains { $0.rfilename.lowercased().hasSuffix(".gguf") }
                 || (tags ?? []).contains("gguf")
         }
+
+        var isMLX: Bool {
+            (libraryName ?? "") == "mlx" || (tags ?? []).contains("mlx")
+        }
     }
 
-    static func search(_ query: String, format: Format, limit: Int = 30) async throws -> [Summary] {
+    static func search(_ query: String, format: Format, sort: Sort, limit: Int = 40) async throws -> [Summary] {
         guard var components = URLComponents(string: "https://huggingface.co/api/models") else {
             throw Failure.invalidQuery
         }
-        components.queryItems = [
-            URLQueryItem(name: "search", value: query),
-            URLQueryItem(name: "filter", value: format.hubFilter),
-            URLQueryItem(name: "sort", value: "downloads"),
+        var items: [URLQueryItem] = []
+        let needle = query.trimmingCharacters(in: .whitespaces)
+        if !needle.isEmpty { items.append(URLQueryItem(name: "search", value: needle)) }
+        if let filter = format.hubFilter { items.append(URLQueryItem(name: "filter", value: filter)) }
+        items += [
+            URLQueryItem(name: "sort", value: sort.hubValue),
             URLQueryItem(name: "direction", value: "-1"),
             URLQueryItem(name: "limit", value: String(limit)),
             URLQueryItem(name: "full", value: "true"),
             URLQueryItem(name: "blobs", value: "true")
         ]
+        components.queryItems = items
         guard let url = components.url else { throw Failure.invalidQuery }
+
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
         request.setValue("application/json", forHTTPHeaderField: "Accept")
@@ -85,7 +143,7 @@ extension ModelDefinition {
         let parts = summary.id.split(separator: "/", maxSplits: 1).map(String.init)
         let owner = parts.count == 2 ? parts[0] : "Hugging Face"
         let name = parts.last ?? summary.id
-        let format = summary.isGGUF ? "GGUF" : "MLX"
+        let format = summary.isGGUF ? "GGUF" : (summary.isMLX ? "MLX" : "Other")
         let downloads = summary.downloads.map { "\($0.formatted()) downloads on Hugging Face." } ?? "Found on Hugging Face."
         return ModelDefinition(
             id: "hub-" + summary.id.replacingOccurrences(of: "/", with: "--"),
@@ -98,11 +156,13 @@ extension ModelDefinition {
             contextLength: 0,
             licenseName: "See the model page",
             licenseURL: "https://huggingface.co/\(summary.id)",
-            summary: downloads + " Compatibility is checked after download.",
+            summary: downloads,
             modelType: "",
             isBuiltIn: false,
             supportsVision: false,
-            sourceFormat: format)
+            sourceFormat: format,
+            pipelineTag: summary.pipelineTag,
+            gated: summary.gated.map { $0 == .gated })
     }
 
     static func parameterLabel(in name: String) -> String {

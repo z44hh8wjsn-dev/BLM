@@ -10,6 +10,8 @@ struct AttachedDocument: Codable, Hashable, Sendable {
     var note: String? = nil
     /// File name inside AppPaths.attachments for images the vision backend can receive.
     var imageFileName: String? = nil
+    /// Labels from the on-device image classifier, shown on the chip and passed to the model.
+    var imageLabels: [String]? = nil
 }
 
 struct ChatMessageRecord: Identifiable, Codable, Hashable, Sendable {

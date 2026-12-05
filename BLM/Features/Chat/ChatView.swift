@@ -16,6 +16,7 @@ struct ChatView: View {
     @State private var showPhotoPicker = false
     @State private var photoData: Data?
     @State private var showMentionMenu = false
+    @State private var analyzingImage = false
     @State private var attachments: [AttachedDocument] = []
     @State private var extractionStatus: String?
     @State private var showImporter = false
@@ -44,6 +45,19 @@ struct ChatView: View {
             }
             composer
         }
+        .overlay(alignment: .bottom) {
+            EdgeGlow(edge: .bottom, isActive: true)
+                .frame(height: 170)
+                .ignoresSafeArea(edges: .bottom)
+        }
+        .overlay(alignment: .top) {
+            EdgeGlow(edge: .top, isActive: true)
+                .frame(height: 120)
+                .ignoresSafeArea(edges: .top)
+        }
+        .onChange(of: generation.isGenerating) { _, running in
+            if !running { analyzingImage = false }
+        }
         .sheet(isPresented: $showModelPicker) {
             ModelPickerSheet().environmentObject(models)
                 .presentationDetents([.medium, .large])
@@ -69,7 +83,8 @@ struct ChatView: View {
 
     private func importFiles(_ urls: [URL]) async {
         for url in urls {
-            extractionStatus = "Reading \(url.lastPathComponent)"
+            let isImage = DocumentExtractor.imageExtensions.contains(url.pathExtension.lowercased())
+            extractionStatus = (isImage ? "Analyzing " : "Reading ") + url.lastPathComponent
             do {
                 let document = try await DocumentExtractor.extract(from: url) { status in
                     Task { @MainActor in extractionStatus = status }
@@ -152,55 +167,50 @@ struct ChatView: View {
     // MARK: - Empty state
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(spacing: 0) {
             Spacer(minLength: 0)
-            suggestionRow("Explain a concept", "book.closed")
-            suggestionRow("Brainstorm ideas", "lightbulb")
-            suggestionRow("Write or edit", "pencil.line")
-            suggestionRow("Summarize a document", "doc.text")
+            VStack(spacing: 14) {
+                Image(systemName: "sparkle")
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundStyle(.white)
+                Text("What can I help with?")
+                    .font(.system(size: 26, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            Spacer(minLength: 0)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 10) {
+                    suggestionPill("Explain a concept", "book.closed")
+                    suggestionPill("Brainstorm ideas", "lightbulb")
+                    suggestionPill("Write or edit", "pencil.line")
+                    suggestionPill("Summarize a document", "doc.text")
+                }
+                .padding(.horizontal, 28)
+            }
             Text("Replies are generated on this iPad. Attached documents are read on this iPad too.")
-                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4)).padding(.top, 14)
-            Spacer(minLength: 0)
+                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
+                .multilineTextAlignment(.center)
+                .padding(.top, 14).padding(.horizontal, 28)
+            Spacer(minLength: 16)
         }
-        .frame(maxWidth: 560, alignment: .leading)
         .frame(maxWidth: .infinity)
-        .padding(.horizontal, 28)
     }
 
-    private func suggestionRow(_ title: String, _ icon: String) -> some View {
+    private func suggestionPill(_ title: String, _ icon: String) -> some View {
         Button {
             draft = title
             composerFocused = true
         } label: {
-            HStack(spacing: 14) {
-                Image(systemName: icon)
-                    .font(.system(size: 17)).foregroundStyle(.white.opacity(0.75)).frame(width: 26)
-                Text(title).font(.system(size: 17)).foregroundStyle(.white.opacity(0.85))
-                Spacer()
+            HStack(spacing: 8) {
+                Image(systemName: icon).font(.system(size: 13))
+                Text(title).font(.system(size: 14, weight: .medium))
             }
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
+            .foregroundStyle(.white.opacity(0.9))
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .liquidGlass(cornerRadius: 20)
         }
         .buttonStyle(PressableButtonStyle())
     }
-
-    private func suggestion(_ title: String, _ icon: String) -> some View {
-        Button {
-            draft = title
-            composerFocused = true
-        } label: {
-            VStack(alignment: .leading, spacing: 9) {
-                Image(systemName: icon).foregroundStyle(settings.accent.color)
-                Text(title).font(.system(size: 12, weight: .medium)).foregroundStyle(.white.opacity(0.85))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading).padding(13)
-            .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).strokeBorder(.white.opacity(0.08)))
-        }
-        .buttonStyle(PressableButtonStyle())
-    }
-
-    // MARK: - Transcript
 
     private func transcript(_ conversation: Conversation) -> some View {
         ScrollViewReader { proxy in
@@ -213,6 +223,7 @@ struct ChatView: View {
                                 && generation.activeConversationID == conversation.id
                                 && message.id == conversation.messages.last?.id,
                             isThinking: generation.isThinking,
+                            isAnalyzing: analyzingImage,
                             onRegenerate: { generation.regenerate(in: conversation.id) }
                         )
                         .id(message.id)
@@ -329,9 +340,8 @@ struct ChatView: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 30, style: .continuous))
+            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(0.1)))
-            .overlay(FlowingGlow(cornerRadius: 30, isActive: generation.isGenerating || composerFocused))
 
             if case .failed(let message) = generation.status {
                 Text(message).font(.system(size: 11)).foregroundStyle(.red.opacity(0.9)).lineLimit(2)
@@ -369,7 +379,7 @@ struct ChatView: View {
                 .foregroundStyle(settings.accent.color)
             VStack(alignment: .leading, spacing: 1) {
                 Text(document.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                Text((document.kind.map { $0 + " · " } ?? "") + ByteCountFormatter.string(fromByteCount: document.sizeBytes, countStyle: .file) + (document.wasTruncated ? " · truncated" : ""))
+                Text((document.imageLabels.map { $0.prefix(3).joined(separator: ", ") + " · " } ?? "") + (document.kind.map { $0 + " · " } ?? "") + ByteCountFormatter.string(fromByteCount: document.sizeBytes, countStyle: .file) + (document.wasTruncated ? " · truncated" : ""))
                     .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
             }
             Button {
@@ -384,34 +394,31 @@ struct ChatView: View {
     }
 
     private var attachMenu: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            attachRow("Photos", "photo") {
+        HStack(spacing: 22) {
+            attachTile("Photos", "photo") {
                 showAttachMenu = false
                 showPhotoPicker = true
             }
-            attachRow("Files", "paperclip") {
+            attachTile("Files", "folder") {
                 showAttachMenu = false
                 showImporter = true
             }
         }
-        .padding(8)
-        .frame(width: 240)
-        .liquidGlass(cornerRadius: 22)
+        .padding(.horizontal, 22).padding(.vertical, 18)
+        .liquidGlass(cornerRadius: 26)
         .transition(.scale(scale: 0.92, anchor: .bottomLeading).combined(with: .opacity))
     }
 
-    private func attachRow(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
+    private func attachTile(_ title: String, _ icon: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            HStack(spacing: 12) {
+            VStack(spacing: 8) {
                 Image(systemName: icon)
-                    .font(.system(size: 15))
-                    .frame(width: 34, height: 34)
+                    .font(.system(size: 18, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 58, height: 58)
                     .background(.white.opacity(0.08), in: Circle())
-                Text(title).font(.system(size: 16))
-                Spacer()
+                Text(title).font(.system(size: 12)).foregroundStyle(.white.opacity(0.7))
             }
-            .padding(.horizontal, 8).padding(.vertical, 6)
-            .contentShape(Rectangle())
         }
         .buttonStyle(PressableButtonStyle())
     }
@@ -466,7 +473,7 @@ struct ChatView: View {
 
     /// Loads a photo from the Photos picker into a temporary file, then runs the same extraction as Files.
     private func importPhotoData(_ data: Data) async {
-        extractionStatus = "Reading photo"
+        extractionStatus = "Analyzing photo"
         defer { extractionStatus = nil }
         do {
             let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".jpg")
@@ -505,6 +512,7 @@ struct ChatView: View {
         if agent.isEnabled, let target = mentionedModel(in: prompt) {
             models.selectedModelID = target.id
         }
+        analyzingImage = attachments.contains { $0.kind == "Image" }
         generation.send(prompt, attachments: attachments, in: id)
         draft = ""
         attachments = []
@@ -518,6 +526,7 @@ struct MessageRow: View {
     let message: ChatMessageRecord
     let isStreaming: Bool
     let isThinking: Bool
+    let isAnalyzing: Bool
     let onRegenerate: () -> Void
 
     @EnvironmentObject private var settings: AppSettings
@@ -565,7 +574,7 @@ struct MessageRow: View {
                         }
                         .buttonStyle(PressableButtonStyle())
                     } else if message.text.isEmpty && isStreaming {
-                        TypingIndicator(isThinking: isThinking)
+                        TypingIndicator(isThinking: isThinking, isAnalyzing: isAnalyzing)
                     } else {
                         MarkdownText(source: message.text)
                             .contextMenu {
@@ -616,33 +625,26 @@ struct MessageRow: View {
 }
 
 /// Three quiet dots that breathe in turn. No bounce. Motion is off when Reduce Motion is on.
+/// Gemini-style wave dots in front of the label. Shows "Analyzing image" while an image is processed,
+/// "Thinking" while the model prepares a reply, and only the dots while text streams in.
 struct TypingIndicator: View {
     let isThinking: Bool
-    @State private var phase = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let isAnalyzing: Bool
 
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 5) {
-                ForEach(0..<3, id: \.self) { index in
-                    Circle()
-                        .fill(Color.white)
-                        .frame(width: 5, height: 5)
-                        .opacity(phase ? 0.85 : 0.25)
-                        .animation(
-                            reduceMotion ? nil :
-                                .easeInOut(duration: 0.9).repeatForever(autoreverses: true).delay(Double(index) * 0.18),
-                            value: phase)
-                }
+        HStack(spacing: 10) {
+            WaveDots()
+            if isAnalyzing {
+                label("Analyzing image")
+            } else if isThinking {
+                label("Thinking")
             }
-            Text(isThinking ? "Thinking" : "Writing")
-                .font(.system(size: 12)).foregroundStyle(Palette.secondaryText)
         }
         .padding(.vertical, 4)
-        .onAppear {
-            guard !reduceMotion else { return }
-            phase = true
-        }
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text).font(.system(size: 13)).foregroundStyle(Palette.secondaryText)
     }
 }
 
@@ -693,7 +695,7 @@ struct ModelPickerSheet: View {
 }
 
 /// UIKit photo picker hosted in a sheet. The SwiftUI PhotosPickerItem type is
-/// missing from this build's PhotosUI SDK, so the picker goes through
+/// missing from the CI runner photo SDK, so the picker goes through
 /// PHPickerViewController (proven present on the CI runner).
 struct PhotoPickerSheet: UIViewControllerRepresentable {
     @Environment(\.dismiss) private var dismiss

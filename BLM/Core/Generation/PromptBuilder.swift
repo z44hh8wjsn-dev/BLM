@@ -59,8 +59,9 @@ enum PromptBuilder {
                 ? "The image is attached to this message as a visual input.\n" : ""
             let body = DocumentChunker.relevant(document.text, to: message.text, budget: perFileBudget)
             let content = body.isEmpty ? "(no text was read from this file)" : body
+            let detected = document.imageLabels.map { "Detected in the picture (on-device classifier, may be wrong): \($0.joined(separator: ", "))\n" } ?? ""
             let truncated = document.wasTruncated ? "\n[BLM kept only the first part of this file.]" : ""
-            return "=== Extracted from \(document.name) (\(kind)) ===\n\(note)\(limit)\(visual)\(content)\(truncated)\n=== End of extracted content from \(document.name) ==="
+            return "=== Extracted from \(document.name) (\(kind)) ===\n\(note)\(limit)\(visual)\(detected)\(content)\(truncated)\n=== End of extracted content from \(document.name) ==="
         }
         let preface = "The text between the === markers was extracted from the user's file on this device. Quote it accurately, and label anything you infer yourself as interpretation."
         let block = ([preface] + documents).joined(separator: "\n\n")

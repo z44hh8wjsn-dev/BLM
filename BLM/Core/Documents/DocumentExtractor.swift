@@ -46,6 +46,7 @@ enum DocumentExtractor {
         let text: String
         let note: String?
         var imageFileName: String? = nil
+        var imageLabels: [String]? = nil
     }
 
     enum Failure: LocalizedError {
@@ -125,7 +126,8 @@ enum DocumentExtractor {
             wasTruncated: cleaned.count > maxStoredCharacters,
             kind: result.kind,
             note: result.note,
-            imageFileName: result.imageFileName)
+            imageFileName: result.imageFileName,
+            imageLabels: result.imageLabels)
     }
 
     /// The SF Symbol used for an attachment of a given kind.
@@ -225,7 +227,21 @@ enum DocumentExtractor {
         let note = text.isEmpty
             ? "No text was found in the image. The picture is only seen by a vision model."
             : "Text read from the image on this iPad with OCR. A vision model also receives the picture itself."
-        return Extraction(kind: "Image", text: text, note: note, imageFileName: fileName)
+        let labels = classifyLabels(image)
+        return Extraction(kind: "Image", text: text, note: note, imageFileName: fileName,
+                          imageLabels: labels.isEmpty ? nil : labels)
+    }
+
+    /// Scene and object labels from Vision's on-device classifier. Only labels with reasonable confidence are kept.
+    private static func classifyLabels(_ image: CGImage) -> [String] {
+        let request = VNClassifyImageRequest()
+        let handler = VNImageRequestHandler(cgImage: image, options: [:])
+        guard (try? handler.perform([request])) != nil else { return [] }
+        let results = request.results ?? []
+        return results
+            .filter { $0.confidence >= 0.2 }
+            .prefix(6)
+            .map { $0.identifier.replacingOccurrences(of: "_", with: " ") }
     }
 
     /// Keeps a smaller JPEG copy in the app's private attachments folder for vision models.
