@@ -374,12 +374,17 @@ struct ChatView: View {
     }
 
     private func attachmentChip(_ document: AttachedDocument) -> some View {
-        HStack(spacing: 8) {
+        let labelsText: String = (document.imageLabels.map { $0.prefix(3).joined(separator: ", ") + " · " } ?? "")
+        let kindText: String = (document.kind.map { $0 + " · " } ?? "")
+        let sizeText: String = ByteCountFormatter.string(fromByteCount: document.sizeBytes, countStyle: .file)
+        let truncatedText: String = document.wasTruncated ? " · truncated" : ""
+        let detailText: String = labelsText + kindText + sizeText + truncatedText
+        return HStack(spacing: 8) {
             Image(systemName: DocumentExtractor.symbol(for: document.kind))
                 .foregroundStyle(settings.accent.color)
             VStack(alignment: .leading, spacing: 1) {
                 Text(document.name).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                Text((document.imageLabels.map { $0.prefix(3).joined(separator: ", ") + " · " } ?? "") + (document.kind.map { $0 + " · " } ?? "") + ByteCountFormatter.string(fromByteCount: document.sizeBytes, countStyle: .file) + (document.wasTruncated ? " · truncated" : ""))
+                Text(detailText)
                     .font(.system(size: 9)).foregroundStyle(.white.opacity(0.45))
             }
             Button {
