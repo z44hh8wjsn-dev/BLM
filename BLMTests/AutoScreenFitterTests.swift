@@ -18,7 +18,7 @@ final class AutoScreenFitterTests: XCTestCase {
     }
 
     func testNarrowLandscapeWindowScalesToFitDesignWidth() {
-        XCTAssertEqual(Fitter.scale(for: CGSize(width: 590, height: 820)), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(Fitter.scale(for: CGSize(width: 590, height: 500)), 0.5, accuracy: 0.0001)
     }
 
     func testOrientationChoosesDesignSize() {
