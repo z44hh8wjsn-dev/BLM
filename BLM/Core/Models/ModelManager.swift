@@ -229,7 +229,7 @@ final class ModelManager: ObservableObject {
 
     /// A GGUF file starts with the bytes "GGUF". Anything else is removed rather than kept as an installed model.
     /// The two-argument form also checks the completed size, so a truncated download is discarded.
-    static func validateGGUFHeader(_ file: URL, expectedBytes: Int64) throws {
+    static nonisolated func validateGGUFHeader(_ file: URL, expectedBytes: Int64) throws {
         let size = Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1)
         guard size == expectedBytes else {
             try? FileManager.default.removeItem(at: file)
@@ -238,7 +238,7 @@ final class ModelManager: ObservableObject {
         try validateGGUFHeader(file)
     }
 
-    static func validateGGUFHeader(_ file: URL) throws {
+    static nonisolated func validateGGUFHeader(_ file: URL) throws {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         let magic = try handle.read(upToCount: 4) ?? Data()
@@ -317,7 +317,7 @@ final class ModelManager: ObservableObject {
     // MARK: - Validation
 
     /// Checks that a folder holds a loadable MLX model. Returns the config's model_type.
-    static func validate(folder: URL) throws -> String {
+    static nonisolated func validate(folder: URL) throws -> String {
         let fm = FileManager.default
         let names = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
         if names.contains(where: { $0.lowercased().hasSuffix(".gguf") }) {
@@ -338,7 +338,7 @@ final class ModelManager: ObservableObject {
     }
 
     /// True when config.json declares a vision encoder, so the model must run on the vision backend.
-    static func hasVisionConfig(folder: URL) -> Bool {
+    static nonisolated func hasVisionConfig(folder: URL) -> Bool {
         guard let data = try? Data(contentsOf: folder.appendingPathComponent("config.json")),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return false }
         return object["vision_config"] != nil
