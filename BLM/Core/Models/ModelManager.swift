@@ -32,7 +32,7 @@ final class ModelManager: ObservableObject {
             case .missingFiles:
                 return "The folder is missing config.json, tokenizer files, or .safetensors weights."
             case .ggufNotSupported:
-                return "GGUF files are not supported. Choose an MLX-format model folder (.safetensors)."
+                return "The folder importer accepts MLX model folders only. Download GGUF files from Models → Hugging Face → GGUF."
             case .unsupportedArchitecture(let type):
                 return "This model’s architecture “\(type)” is not supported. Supported: \(ModelDefinition.supportedModelTypes.sorted().joined(separator: ", "))."
             case .incompleteDownload(let expected, let actual):
@@ -48,6 +48,7 @@ final class ModelManager: ObservableObject {
     @Published private(set) var models: [ModelDefinition]
     @Published private(set) var states: [String: InstallState] = [:]
     @Published private(set) var installedIDs: Set<String> = []
+    @Published private(set) var projectorStates: [String: InstallState] = [:]
     @Published var selectedModelID: String {
         didSet { UserDefaults.standard.set(selectedModelID, forKey: Keys.selected) }
     }
@@ -89,6 +90,24 @@ final class ModelManager: ObservableObject {
 
     func directory(for model: ModelDefinition) -> URL {
         root.appendingPathComponent(model.id, isDirectory: true)
+    }
+
+    func projectorURL(for model: ModelDefinition) -> URL? {
+        guard let fileName = model.ggufProjectorFileName else { return nil }
+        let url = directory(for: model).appendingPathComponent(fileName)
+        return fileManager.fileExists(atPath: url.path) ? url : nil
+    }
+
+    func projectorState(for model: ModelDefinition) -> InstallState {
+        if let state = projectorStates[model.id] {
+            switch state {
+            case .downloading, .failed:
+                return state
+            case .installed, .notInstalled:
+                break
+            }
+        }
+        return projectorURL(for: model) != nil ? .installed : .notInstalled
     }
 
     func diskBytes(for model: ModelDefinition) -> Int64 {
@@ -178,9 +197,17 @@ final class ModelManager: ObservableObject {
         refreshInstalled()
     }
 
-    /// Downloads one GGUF file from a repository. Each file is listed as its own model, so it can be installed, kept or deleted.
+    /// Downloads a language-model GGUF. Projector files are deliberately excluded from the model list.
     func downloadGGUF(_ file: GGUFFile, repo: String) {
-        let model = ModelDefinition.ggufEntry(repo: repo, file: file)
+        guard !file.isProjector else { return }
+        guard GGUFRuntime.isInferenceAvailable else {
+            let message = GGUFRuntime.unavailableReason
+            let model = ModelDefinition.ggufEntry(repo: repo, file: file)
+            states[model.id] = .failed(message)
+            return
+        }
+        let baseEntry = ModelDefinition.ggufEntry(repo: repo, file: file)
+        let model = models.first(where: { $0.id == baseEntry.id }) ?? baseEntry
         guard downloadTasks[model.id] == nil else { return }
         guard !localOnlyMode else {
             states[model.id] = .failed(ManagerError.localOnlyBlocksDownload.localizedDescription)
@@ -203,6 +230,75 @@ final class ModelManager: ObservableObject {
             await self.runGGUFDownload(model, url: url, expectedBytes: file.sizeBytes,
                                        destination: folder.appendingPathComponent(file.name),
                                        resumeURL: folder.appendingPathComponent("resume.data"))
+        }
+    }
+
+    /// Downloads a matching mmproj GGUF beside an installed language model.
+    /// The base model remains usable for text even if a projector download fails.
+    func downloadGGUFProjector(_ projector: GGUFFile, repo: String, for model: ModelDefinition) {
+        guard projector.isProjector, model.sourceFormat == "GGUF", isInstalled(model) else { return }
+        guard GGUFRuntime.isVisionAvailable else {
+            projectorStates[model.id] = .failed(GGUFRuntime.visionUnavailableReason)
+            return
+        }
+        let taskKey = model.id + "::projector"
+        guard downloadTasks[taskKey] == nil else { return }
+        guard !localOnlyMode else {
+            projectorStates[model.id] = .failed(ManagerError.localOnlyBlocksDownload.localizedDescription)
+            return
+        }
+        let freeGB = Double(DeviceProfile.current().freeStorageBytes) / 1_000_000_000
+        let needGB = Double(projector.sizeBytes) / 1_000_000_000 * 1.05 + 0.1
+        guard freeGB >= needGB else {
+            projectorStates[model.id] = .failed(ManagerError.insufficientStorage(needGB: needGB, freeGB: freeGB).localizedDescription)
+            return
+        }
+        guard let url = GGUFRepository.downloadURL(repo: repo, file: projector.name) else {
+            projectorStates[model.id] = .failed("The projector file could not be turned into a download address.")
+            return
+        }
+        projectorStates[model.id] = .downloading(0)
+        let folder = directory(for: model)
+        let safeName = projector.name.replacingOccurrences(of: "/", with: "--")
+        let destination = folder.appendingPathComponent(projector.name)
+        let resumeURL = folder.appendingPathComponent(".resume-\(safeName).data")
+        downloadTasks[taskKey] = Task {
+            await self.runGGUFProjectorDownload(model, projector: projector, url: url,
+                                                destination: destination, resumeURL: resumeURL,
+                                                taskKey: taskKey)
+        }
+    }
+
+    func cancelProjectorDownload(for model: ModelDefinition) {
+        downloadTasks[model.id + "::projector"]?.cancel()
+    }
+
+    private func runGGUFProjectorDownload(_ model: ModelDefinition, projector: GGUFFile, url: URL,
+                                          destination: URL, resumeURL: URL, taskKey: String) async {
+        defer { downloadTasks[taskKey] = nil }
+        let id = model.id
+        let downloader = GGUFDownloader(destination: destination, resumeURL: resumeURL) { [weak self] fraction in
+            Task { @MainActor in self?.projectorStates[id] = .downloading(fraction) }
+        }
+        do {
+            _ = try await downloader.download(from: url)
+            try Self.validateGGUFHeader(destination, expectedBytes: projector.sizeBytes)
+            if let index = models.firstIndex(where: { $0.id == model.id }) {
+                let previousProjector = models[index].ggufProjectorFileName
+                models[index].ggufProjectorFileName = projector.name
+                models[index].supportsVision = true
+                if let previousProjector, previousProjector != projector.name {
+                    let previousURL = directory(for: model).appendingPathComponent(previousProjector)
+                    try? fileManager.removeItem(at: previousURL)
+                }
+            }
+            projectorStates[id] = .installed
+            refreshInstalled()
+            saveCustomModels()
+        } catch is CancellationError {
+            projectorStates[id] = projectorURL(for: model) != nil ? .installed : .notInstalled
+        } catch {
+            projectorStates[id] = .failed(error.localizedDescription)
         }
     }
 
@@ -298,6 +394,8 @@ final class ModelManager: ObservableObject {
 
     func delete(_ model: ModelDefinition) {
         downloadTasks[model.id]?.cancel()
+        downloadTasks[model.id + "::projector"]?.cancel()
+        projectorStates[model.id] = nil
         try? fileManager.removeItem(at: directory(for: model))
         states[model.id] = .notInstalled
         if !model.isBuiltIn {
@@ -347,6 +445,14 @@ final class ModelManager: ObservableObject {
     // MARK: - Helpers
 
     private func refreshInstalled() {
+        for index in models.indices where models[index].sourceFormat == "GGUF" {
+            guard let projectorName = models[index].ggufProjectorFileName else { continue }
+            let projectorPath = directory(for: models[index]).appendingPathComponent(projectorName).path
+            if !fileManager.fileExists(atPath: projectorPath) {
+                models[index].ggufProjectorFileName = nil
+                models[index].supportsVision = false
+            }
+        }
         installedIDs = Set(models.filter { model in
             Self.isInstalledOnDisk(model, directory(for: model))
         }.map(\.id))

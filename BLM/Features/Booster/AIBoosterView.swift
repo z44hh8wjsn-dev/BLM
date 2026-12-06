@@ -52,7 +52,8 @@ struct AIBoosterView: View {
                     .font(.system(size: 12)).foregroundStyle(Palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 row("MLX models", "Apple MLX runtime")
-                row("GGUF models", GGUFRuntime.isInferenceAvailable ? "llama.cpp linked" : "llama.cpp not linked")
+                row("GGUF models", GGUFRuntime.isInferenceAvailable ? "llama.cpp runtime linked" : "Runtime unavailable")
+                row("GGUF vision", GGUFRuntime.isVisionAvailable ? "libmtmd available · matching mmproj required" : "Vision runtime unavailable")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -121,9 +122,9 @@ struct AIBoosterView: View {
                     Label("Clear measurements", systemImage: "eraser")
                         .font(.system(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .liquidGlass(cornerRadius: 14)
                 }
-                .buttonStyle(PressableButtonStyle())
+                .adaptiveGlassButtonStyle()
+                .buttonBorderShape(.roundedRectangle(radius: 14))
                 Button {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) {
                         booster.resetSettings()
@@ -133,9 +134,9 @@ struct AIBoosterView: View {
                     Label("Reset booster settings", systemImage: "arrow.counterclockwise")
                         .font(.system(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .liquidGlass(cornerRadius: 14)
                 }
-                .buttonStyle(PressableButtonStyle())
+                .adaptiveGlassButtonStyle()
+                .buttonBorderShape(.roundedRectangle(radius: 14))
             }
         }
     }

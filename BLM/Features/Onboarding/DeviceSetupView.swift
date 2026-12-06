@@ -6,6 +6,9 @@ struct DeviceSetupView: View {
     @EnvironmentObject private var onboarding: OnboardingState
     @Namespace private var selectionNamespace
     @State private var pending: SetupDevice?
+    @State private var contentVisible = false
+    @State private var ambientDrift = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { proxy in
@@ -13,15 +16,24 @@ struct DeviceSetupView: View {
                 VStack(spacing: 0) {
                     Spacer(minLength: 24)
                     header
+                        .opacity(contentVisible ? 1 : 0)
+                        .offset(y: contentVisible ? 0 : 16)
+                        .scaleEffect(contentVisible ? 1 : 0.975)
+                        .blur(radius: contentVisible ? 0 : 8)
                     Spacer(minLength: 36)
                     question
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 16) { deviceCards }
-                        VStack(spacing: 16) { deviceCards }
+                        .staggered(index: 1, visible: contentVisible)
+                    SystemGlassContainer(spacing: 24) {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 16) { deviceCards }
+                            VStack(spacing: 16) { deviceCards }
+                        }
                     }
                     .padding(.top, 18)
+                    .staggered(index: 2, visible: contentVisible)
                     Spacer(minLength: 32)
                     continueButton
+                        .staggered(index: 3, visible: contentVisible)
                     Spacer(minLength: 24)
                 }
                 .frame(maxWidth: 640)
@@ -29,16 +41,26 @@ struct DeviceSetupView: View {
                 .padding(.horizontal, 24)
             }
         }
+        .scrollIndicators(.hidden)
         .background(background)
-        .onAppear { pending = onboarding.device }
+        .onAppear {
+            pending = onboarding.device
+            if reduceMotion {
+                contentVisible = true
+            } else {
+                withAnimation(.spring(response: 0.62, dampingFraction: 0.88).delay(0.08)) {
+                    contentVisible = true
+                }
+                withAnimation(.easeInOut(duration: 10).repeatForever(autoreverses: true)) {
+                    ambientDrift = true
+                }
+            }
+        }
     }
 
     private var header: some View {
         VStack(spacing: 14) {
-            Image("BLMOrb")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 96, height: 96)
+            AnimatedBrandMark(size: 96)
             Text("BLM")
                 .font(.system(size: 34, weight: .semibold))
                 .foregroundStyle(.white)
@@ -49,10 +71,16 @@ struct DeviceSetupView: View {
     }
 
     private var question: some View {
-        Text("Which device are you on?")
-            .font(.system(size: 20, weight: .semibold))
-            .foregroundStyle(.white.opacity(0.92))
-            .padding(.top, 8)
+        VStack(spacing: 7) {
+            Text("Which device are you on?")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.92))
+            Text("Next, take a quick guided tour of BLM's main features.")
+                .font(.system(size: 13))
+                .foregroundStyle(Palette.secondaryText)
+                .multilineTextAlignment(.center)
+        }
+        .padding(.top, 8)
     }
 
     @ViewBuilder
@@ -80,20 +108,23 @@ struct DeviceSetupView: View {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 26)
             .padding(.horizontal, 18)
-            .liquidGlass(cornerRadius: 26)
             .background {
                 if isSelected {
                     RoundedRectangle(cornerRadius: 26, style: .continuous)
-                        .fill(Color.white.opacity(0.08))
-                        .matchedGeometryEffect(id: "device.highlight", in: selectionNamespace)
+                        .fill(Color.white.opacity(0.075))
+                        .matchedGeometryEffect(id: "setup.device.selection", in: selectionNamespace)
                 }
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
-                    .strokeBorder(Color.white.opacity(isSelected ? 0.9 : 0.0), lineWidth: 1.2)
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.28), lineWidth: 0.8)
+                }
             }
         }
-        .buttonStyle(PressableButtonStyle())
+        .adaptiveGlassButtonStyle()
+        .buttonBorderShape(.roundedRectangle(radius: 26))
+        .animation(.spring(response: 0.38, dampingFraction: 0.86), value: isSelected)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -105,15 +136,15 @@ struct DeviceSetupView: View {
         } label: {
             Text("Continue")
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(.black)
+                .foregroundStyle(.primary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-                .background(Palette.frost, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
         }
-        .buttonStyle(PressableButtonStyle())
+        .adaptiveProminentGlassButtonStyle()
+        .buttonBorderShape(.roundedRectangle(radius: 26))
         .disabled(pending == nil)
         .opacity(pending == nil ? 0.3 : 1)
-        .animation(.easeOut(duration: 0.2), value: pending)
+        .animation(.spring(response: 0.42, dampingFraction: 0.88), value: pending)
     }
 
     /// Black background with two faint monochrome glass shapes behind the content.
@@ -126,11 +157,13 @@ struct DeviceSetupView: View {
                     .frame(width: proxy.size.width * 0.9, height: proxy.size.height * 0.35)
                     .blur(radius: 60)
                     .position(x: proxy.size.width * 0.2, y: proxy.size.height * 0.15)
+                    .offset(x: ambientDrift ? 24 : -18, y: ambientDrift ? 12 : -10)
                 Ellipse()
                     .fill(Color(white: 0.6).opacity(0.06))
                     .frame(width: proxy.size.width * 0.8, height: proxy.size.height * 0.3)
                     .blur(radius: 70)
                     .position(x: proxy.size.width * 0.85, y: proxy.size.height * 0.8)
+                    .offset(x: ambientDrift ? -20 : 16, y: ambientDrift ? -14 : 10)
             }
         }
         .ignoresSafeArea()
@@ -160,3 +193,4 @@ struct DeviceIllustration: View {
         .aspectRatio(landscape ? 1.44 : 0.47, contentMode: .fit)
     }
 }
+

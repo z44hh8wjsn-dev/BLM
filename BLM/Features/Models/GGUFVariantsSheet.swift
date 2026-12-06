@@ -8,6 +8,7 @@ struct GGUFVariantsSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var files: [GGUFFile] = []
     @State private var status: LoadStatus = .loading
+    @State private var selectedProjectors: [String: String] = [:]
 
     enum LoadStatus: Equatable {
         case loading
@@ -20,7 +21,7 @@ struct GGUFVariantsSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(repo).font(.system(size: 13, weight: .semibold))
-                    Text("Each file is a quantization of the same model. Smaller files need less memory and lose more quality. Download one file to install it.")
+                    Text("Choose one language-model file to install. Smaller quantizations use less memory. To enable image input, install the matching mmproj vision projector after the model finishes downloading.")
                         .font(.system(size: 12)).foregroundStyle(Palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                     content
@@ -37,7 +38,6 @@ struct GGUFVariantsSheet: View {
             .task { await load() }
         }
         .presentationDetents([.large])
-        .presentationBackground(.ultraThinMaterial)
     }
 
     @ViewBuilder
@@ -54,14 +54,24 @@ struct GGUFVariantsSheet: View {
                     .font(.system(size: 13, weight: .semibold))
             }
         case .loaded:
-            ForEach(files) { file in
+            ForEach(languageFiles) { file in
                 fileRow(file)
             }
         }
     }
 
+    private var languageFiles: [GGUFFile] {
+        files.filter { !$0.isProjector }
+    }
+
+    private var projectorFiles: [GGUFFile] {
+        files.filter(\.isProjector)
+    }
+
     private func fileRow(_ file: GGUFFile) -> some View {
-        let entry = ModelDefinition.ggufEntry(repo: repo, file: file)
+        let baseEntry = ModelDefinition.ggufEntry(repo: repo, file: file)
+        let entry = models.model(id: baseEntry.id) ?? baseEntry
+        let installState = models.state(for: entry)
         return GlassPanel {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .firstTextBaseline) {
@@ -76,17 +86,123 @@ struct GGUFVariantsSheet: View {
                     Text(sizeText(file))
                         .font(.system(size: 12, weight: .semibold).monospacedDigit())
                 }
-                if file.isProjector {
-                    Label("Vision projector. Pair it with a matching vision-language model for image input.", systemImage: "eye")
-                        .font(.system(size: 11)).foregroundStyle(.white.opacity(0.75))
-                        .fixedSize(horizontal: false, vertical: true)
-                }
                 Label(memoryHint(file), systemImage: "memorychip")
                     .font(.system(size: 11)).foregroundStyle(.white.opacity(0.65))
                     .fixedSize(horizontal: false, vertical: true)
-                actionRow(entry: entry, file: file, state: models.state(for: entry))
+                actionRow(entry: entry, file: file, state: installState)
+                if case .installed = installState {
+                    visionProjectorRow(for: entry)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+
+    @ViewBuilder
+    private func visionProjectorRow(for model: ModelDefinition) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Divider().overlay(.white.opacity(0.08))
+            HStack(spacing: 8) {
+                Image(systemName: "eye")
+                Text("GGUF vision input")
+                    .font(.system(size: 12, weight: .semibold))
+                Spacer()
+                if models.projectorURL(for: model) != nil {
+                    Label("Ready", systemImage: "checkmark.circle.fill")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Palette.frost)
+                }
+            }
+            if projectorFiles.isEmpty {
+                Text("This repository has no mmproj file listed. Text chat still works; image input needs a matching projector file.")
+                    .font(.system(size: 11)).foregroundStyle(Palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Picker("Projector file", selection: projectorSelection(for: model)) {
+                    ForEach(projectorFiles) { projector in
+                        Text(projector.name).tag(projector.name)
+                    }
+                }
+                .font(.system(size: 11))
+                .tint(Palette.frost)
+
+                projectorAction(for: model)
+            }
+        }
+        .padding(.top, 2)
+    }
+
+    private func projectorSelection(for model: ModelDefinition) -> Binding<String> {
+        Binding(
+            get: {
+                selectedProjectors[model.id]
+                    ?? model.ggufProjectorFileName
+                    ?? projectorFiles.first?.name
+                    ?? ""
+            },
+            set: { selectedProjectors[model.id] = $0 }
+        )
+    }
+
+    @ViewBuilder
+    private func projectorAction(for model: ModelDefinition) -> some View {
+        let chosenName = selectedProjectors[model.id]
+            ?? model.ggufProjectorFileName
+            ?? projectorFiles.first?.name
+            ?? ""
+        if let selected = projectorFiles.first(where: { $0.name == chosenName }) {
+            switch models.projectorState(for: model) {
+            case .installed:
+                if model.ggufProjectorFileName == selected.name,
+                   models.projectorURL(for: model) != nil {
+                    Label("Projector installed · checked on first image", systemImage: "checkmark.seal.fill")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Palette.frost)
+                } else {
+                    Button("Replace with selected projector") {
+                        models.downloadGGUFProjector(selected, repo: repo, for: model)
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                }
+            case .downloading(let fraction):
+                VStack(alignment: .leading, spacing: 7) {
+                    ProgressView(value: fraction)
+                        .tint(Palette.frost)
+                    HStack {
+                        Text("Downloading projector · \(Int(fraction * 100))%")
+                            .font(.system(size: 10)).foregroundStyle(Palette.secondaryText)
+                        Spacer()
+                        Button("Cancel") { models.cancelProjectorDownload(for: model) }
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                }
+            case .failed(let message):
+                Text(message)
+                    .font(.system(size: 10)).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button("Retry vision setup") {
+                    models.downloadGGUFProjector(selected, repo: repo, for: model)
+                }
+                .font(.system(size: 11, weight: .semibold))
+            case .notInstalled:
+                Button {
+                    models.downloadGGUFProjector(selected, repo: repo, for: model)
+                } label: {
+                    HStack {
+                        Image(systemName: "eye.badge.checkmark")
+                        Text("Install vision projector")
+                        Spacer()
+                        Text(sizeText(selected))
+                            .font(.system(size: 10, weight: .medium).monospacedDigit())
+                    }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(11)
+                    .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                }
+                .buttonStyle(PressableButtonStyle())
+            }
         }
     }
 

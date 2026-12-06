@@ -90,13 +90,63 @@ struct Shimmer: ViewModifier {
     }
 }
 
+enum BLMTransitions {
+    /// A restrained fade-through transition used when the main app section changes.
+    static var screen: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .scale(scale: 0.985)).combined(with: .move(edge: .bottom)),
+            removal: .opacity.combined(with: .scale(scale: 0.992))
+        )
+    }
+
+    /// Small glass-card transition for content that appears or disappears in place.
+    static var glass: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .scale(scale: 0.965)).combined(with: .move(edge: .bottom)),
+            removal: .opacity.combined(with: .scale(scale: 0.985))
+        )
+    }
+}
+
 extension View {
     func shimmer() -> some View { modifier(Shimmer()) }
 
-    /// Fades and slides a row in with a short delay per index. Used by the sidebar when it opens.
+    /// A calm fade/scale/blur entrance for major sections and glass panels.
+    /// The modifier respects the system Reduce Motion preference.
+    func softAppear(delay: Double = 0, distance: CGFloat = 12, scale: CGFloat = 0.985) -> some View {
+        modifier(SoftAppear(delay: delay, distance: distance, scale: scale))
+    }
+
+    /// Fades and slides a row in with a short delay per index. Used by the sidebar and setup screen.
     /// Under Reduce Motion the row simply appears.
     func staggered(index: Int, visible: Bool) -> some View {
         modifier(StaggeredReveal(index: index, visible: visible))
+    }
+}
+
+private struct SoftAppear: ViewModifier {
+    let delay: Double
+    let distance: CGFloat
+    let scale: CGFloat
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var visible = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(visible || reduceMotion ? 1 : 0)
+            .offset(y: reduceMotion || visible ? 0 : distance)
+            .scaleEffect(reduceMotion || visible ? 1 : scale)
+            .blur(radius: reduceMotion || visible ? 0 : 7)
+            .onAppear {
+                guard !reduceMotion else { visible = true; return }
+                withAnimation(.spring(response: 0.58, dampingFraction: 0.88).delay(max(0, delay))) {
+                    visible = true
+                }
+            }
+            .onChange(of: reduceMotion) { _, enabled in
+                if enabled { visible = true }
+            }
     }
 }
 
@@ -108,11 +158,13 @@ private struct StaggeredReveal: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .opacity(visible ? 1 : 0)
-            .offset(x: visible || reduceMotion ? 0 : -18)
+            .opacity(visible || reduceMotion ? 1 : 0)
+            .offset(x: visible || reduceMotion ? 0 : -16)
+            .scaleEffect(visible || reduceMotion ? 1 : 0.985)
+            .blur(radius: visible || reduceMotion ? 0 : 5)
             .animation(
                 reduceMotion ? nil :
-                    .spring(response: 0.42, dampingFraction: 0.86).delay(visible ? Double(index) * 0.035 : 0),
+                    .spring(response: 0.46, dampingFraction: 0.88).delay(visible ? Double(index) * 0.035 : 0),
                 value: visible)
     }
 }

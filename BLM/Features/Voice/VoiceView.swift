@@ -11,7 +11,7 @@ struct VoiceView: View {
     @State private var voiceConversationID: UUID?
     @State private var autoSpeak = true
 
-    private var bubbleState: LiquidBubble.Mode {
+    private var bubbleState: VoiceBubbleOrb.Mode {
         if speech.isListening { return .listening }
         if speech.isSpeaking { return .speaking }
         if generation.isGenerating { return .processing }
@@ -24,7 +24,9 @@ struct VoiceView: View {
     }
 
     private var statusText: String {
-        if speech.isListening { return "Listening…" }
+        if speech.isListening {
+            return speech.autoPauseEnabled ? "Listening · auto-pause after silence" : "Listening…"
+        }
         if speech.isSpeaking { return "Speaking" }
         if generation.isGenerating { return "Thinking…" }
         return "Tap the microphone to talk"
@@ -37,14 +39,17 @@ struct VoiceView: View {
                            subtitle: "Speak, and BLM answers with your selected local model.")
                     .frame(maxWidth: .infinity, alignment: .leading)
 
-                LiquidBubble(state: bubbleState, level: speech.inputLevel, size: 150)
-                    .padding(.top, 8)
+                VoiceBubbleOrb(mode: bubbleState, level: speech.inputLevel, size: 164)
+                    .padding(.top, 4)
+                    .softAppear(delay: 0.08, distance: 8, scale: 0.94)
 
                 Text(statusText)
                     .font(.system(size: 14, weight: .medium)).foregroundStyle(.white.opacity(0.6))
                     .contentTransition(.opacity)
+                    .softAppear(delay: 0.16, distance: 8)
 
                 micButton
+                    .softAppear(delay: 0.22, distance: 10, scale: 0.97)
 
                 if !speech.transcript.isEmpty {
                     GlassPanel {
@@ -54,7 +59,7 @@ struct VoiceView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(BLMTransitions.glass)
                 }
 
                 if let reply = lastReply {
@@ -77,12 +82,22 @@ struct VoiceView: View {
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(BLMTransitions.glass)
                 }
 
                 VStack(spacing: 8) {
                     Toggle("Read replies aloud", isOn: $autoSpeak)
                         .font(.system(size: 13))
+                    Toggle(isOn: $speech.autoPauseEnabled) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("Auto-pause after silence")
+                                .font(.system(size: 13, weight: .medium))
+                            Text("Automatically finishes listening after 1.8 seconds of quiet.")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.white.opacity(0.46))
+                        }
+                    }
+                    .tint(.cyan)
                     if speech.recognitionMayUseNetwork {
                         Label("This language isn’t available for on-device recognition. Apple may process your speech on its servers.",
                               systemImage: "network")
@@ -100,6 +115,7 @@ struct VoiceView: View {
                     }
                 }
                 .padding(.horizontal, 28)
+                .softAppear(delay: 0.30, distance: 10)
             }
             .padding(28)
             .frame(maxWidth: .infinity)

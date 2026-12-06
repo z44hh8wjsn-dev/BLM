@@ -25,9 +25,10 @@ struct AgentView: View {
             VStack(alignment: .leading, spacing: 22) {
                 PageHeader(eyebrow: "Agent", title: "Agent mode",
                            subtitle: "One Leader plans and reviews. Builders carry out tasks, each on its own model. Agent Chat appears in the sidebar once the team is complete.")
-                teamPanel
+                    .softAppear(delay: 0.03)
+                teamPanel.softAppear(delay: 0.12, distance: 14)
                 if agent.isEnabled {
-                    readyPanel
+                    readyPanel.softAppear(delay: 0.22, distance: 14)
                 }
             }
             .padding(28)
@@ -72,17 +73,17 @@ struct AgentView: View {
                     Label("Edit team", systemImage: "person.3")
                         .font(.system(size: 14, weight: .semibold))
                         .frame(maxWidth: .infinity).padding(.vertical, 12)
-                        .liquidGlass(cornerRadius: 14)
                 }
-                .buttonStyle(PressableButtonStyle())
+                .adaptiveGlassButtonStyle()
+                .buttonBorderShape(.roundedRectangle(radius: 14))
 
                 Button { completeSetup() } label: {
                     Label("Complete setup", systemImage: "checkmark.seal")
-                        .font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
+                        .font(.system(size: 14, weight: .bold))
                         .frame(maxWidth: .infinity).padding(.vertical, 14)
-                        .background(Palette.frost, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 }
-                .buttonStyle(PressableButtonStyle())
+                .adaptiveProminentGlassButtonStyle()
+                .buttonBorderShape(.roundedRectangle(radius: 14))
 
                 if agent.isEnabled || !agent.roles.isEmpty {
                     Button(role: .destructive) { confirmReset = true } label: {
@@ -104,9 +105,9 @@ struct AgentView: View {
                         Text("Open Agent Chat")
                             .font(.system(size: 13, weight: .semibold))
                             .frame(maxWidth: .infinity).padding(.vertical, 11)
-                            .liquidGlass(cornerRadius: 14)
                     }
-                    .buttonStyle(PressableButtonStyle())
+                    .adaptiveGlassButtonStyle()
+                    .buttonBorderShape(.roundedRectangle(radius: 14))
                 } else {
                     Label("Agent Chat is hidden until the team is repaired.", systemImage: "exclamationmark.triangle")
                         .font(.system(size: 13, weight: .semibold))
@@ -119,7 +120,7 @@ struct AgentView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .transition(.opacity.combined(with: .move(edge: .bottom)))
+        .transition(BLMTransitions.glass)
     }
 
     /// Validates the team. On success it switches Agent Chat on. On failure it leaves Agent Chat off and explains why.
@@ -197,6 +198,5 @@ struct AgentTeamEditor: View {
             }
         }
         .presentationDetents([.large])
-        .presentationBackground(.ultraThinMaterial)
     }
 }

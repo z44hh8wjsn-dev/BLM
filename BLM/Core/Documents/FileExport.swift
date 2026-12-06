@@ -4,7 +4,7 @@ import UIKit
 
 /// Formats BLM can write on this device. Each one produces a real file on disk.
 enum ExportFormat: String, CaseIterable, Identifiable {
-    case pdf, txt, md, csv, json
+    case pdf, txt, md, csv, json, html
 
     var id: String { rawValue }
 
@@ -15,6 +15,7 @@ enum ExportFormat: String, CaseIterable, Identifiable {
         case .md: return "Markdown"
         case .csv: return "CSV"
         case .json: return "JSON"
+        case .html: return "HTML"
         }
     }
 }
@@ -157,9 +158,20 @@ struct ExportSheet: View {
                             Label("Save or share", systemImage: "square.and.arrow.up")
                                 .font(.system(size: 14, weight: .semibold))
                         }
+                        .adaptiveGlassButtonStyle()
+                        .buttonBorderShape(.capsule)
                     }
                     .padding(14)
-                    .liquidGlass(cornerRadius: 16)
+                    // This is information, not a floating control: keep the file row
+                    // visually quiet and let the ShareLink receive native Liquid Glass.
+                    .background {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .fill(Color.white.opacity(0.045))
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7)
+                    }
                 } else if let errorText {
                     Text(errorText)
                         .font(.system(size: 12))

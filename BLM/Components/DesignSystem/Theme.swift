@@ -12,24 +12,110 @@ enum Palette {
 }
 
 extension View {
-    /// Liquid Glass surface: a thin material, a faint specular sheen along the top edge,
-    /// and one hairline border that is brighter at the top-left. Use it on panels and floating
-    /// controls only. Do not stack it on every element.
-    func liquidGlass(cornerRadius: CGFloat = 22) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        return self
-            .background {
-                shape
-                    .fill(.ultraThinMaterial)
-                    .overlay(
-                        shape.fill(
-                            LinearGradient(colors: [.white.opacity(0.09), .clear],
-                                           startPoint: .top, endPoint: .center)))
-            }
-            .overlay(
-                shape.strokeBorder(
-                    LinearGradient(colors: [.white.opacity(0.26), .white.opacity(0.05)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing),
-                    lineWidth: 0.75))
+    /// Uses Apple's native Liquid Glass on iOS 26 and later. Older systems receive a
+    /// restrained material fallback, with no dependency on APIs newer than iOS 17.
+    @ViewBuilder
+    func liquidGlass(cornerRadius: CGFloat = 22, interactive: Bool = false) -> some View {
+        liquidGlass(
+            in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
+            interactive: interactive
+        )
+    }
+
+    /// Shape-based version for circular controls, capsules and the sidebar surface.
+    @ViewBuilder
+    func liquidGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+        if #available(iOS 26.0, *) {
+            self
+                .glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+                .glassEffectTransition(.materialize)
+        } else {
+            self
+                .background {
+                    shape
+                        .fill(.ultraThinMaterial)
+                        .overlay {
+                            shape.fill(
+                                LinearGradient(
+                                    colors: [.white.opacity(0.075), .clear],
+                                    startPoint: .top,
+                                    endPoint: .center
+                                )
+                            )
+                        }
+                }
+                .overlay {
+                    shape.strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.20), .white.opacity(0.045)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.7
+                    )
+                }
+        }
+    }
+
+    /// Gives a selected glass shape a stable identity so SwiftUI can morph it inside
+    /// a GlassEffectContainer. The older-system fallback uses matched geometry.
+    @ViewBuilder
+    func liquidGlassMorph<ID: Hashable & Sendable>(_ id: ID, in namespace: Namespace.ID) -> some View {
+        if #available(iOS 26.0, *) {
+            self
+                .glassEffectID(id, in: namespace)
+                .glassEffectTransition(.matchedGeometry)
+        } else {
+            self.matchedGeometryEffect(id: id, in: namespace)
+        }
+    }
+
+    /// Prefer the system's own glass button style on current OS versions.
+    @ViewBuilder
+    func adaptiveGlassButtonStyle() -> some View {
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glass)
+        } else {
+            self.buttonStyle(SystemFallbackGlassButtonStyle())
+        }
+    }
+
+    @ViewBuilder
+    func adaptiveProminentGlassButtonStyle() -> some View {
+        if #available(iOS 26.0, *) {
+            self.buttonStyle(.glassProminent)
+        } else {
+            self.buttonStyle(SystemFallbackGlassButtonStyle())
+        }
+    }
+}
+
+/// Small fallback press response for older iPadOS releases. No Apple-private APIs are used.
+private struct SystemFallbackGlassButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.97 : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .animation(.spring(response: 0.25, dampingFraction: 0.7), value: configuration.isPressed)
+    }
+}
+
+/// Groups nearby native glass controls so SwiftUI can blend and morph their shapes.
+struct SystemGlassContainer<Content: View>: View {
+    let spacing: CGFloat
+    let content: Content
+
+    init(spacing: CGFloat = 18, @ViewBuilder content: () -> Content) {
+        self.spacing = spacing
+        self.content = content()
+    }
+
+    @ViewBuilder
+    var body: some View {
+        if #available(iOS 26.0, *) {
+            GlassEffectContainer(spacing: spacing) { content }
+        } else {
+            content
+        }
     }
 }

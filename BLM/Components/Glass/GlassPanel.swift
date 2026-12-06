@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Translucent floating surface with a subtle highlight border.
+/// Quiet content surface. Interactive controls use the native Liquid Glass system separately.
 struct GlassPanel<Content: View>: View {
     var cornerRadius: CGFloat = 22
     var padding: CGFloat = 18
@@ -9,7 +9,14 @@ struct GlassPanel<Content: View>: View {
     var body: some View {
         content
             .padding(padding)
-            .liquidGlass(cornerRadius: cornerRadius)
+            .background {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .fill(Color.white.opacity(0.045))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7)
+            }
     }
 }
 

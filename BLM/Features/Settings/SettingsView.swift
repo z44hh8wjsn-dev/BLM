@@ -13,8 +13,20 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("Setup") {
-                    Button("Show device setup again") {
+                Section("Getting started") {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Guided walkthrough")
+                            .font(.system(size: 14, weight: .semibold))
+                        Text("Review model setup, chat, voice, Agent Mode, and privacy basics.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
+                        onboarding.startWalkthrough()
+                    } label: {
+                        Label("Replay guided walkthrough", systemImage: "play.rectangle")
+                    }
+                    Button("Show device selection again") {
                         onboarding.reset()
                     }
                 }

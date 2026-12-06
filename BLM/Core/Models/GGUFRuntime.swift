@@ -1,15 +1,23 @@
 import Foundation
 
-/// Reports whether GGUF inference is available in this build. Downloads work either way.
-/// Inference needs the llama.cpp framework to be linked. See Core/Engine/LlamaEngine.swift.
+/// Reports the real runtime capabilities compiled into this build.
 enum GGUFRuntime {
     static var isInferenceAvailable: Bool {
-        #if canImport(llama)
+        #if canImport(LlamaSwift)
         return true
         #else
         return false
         #endif
     }
 
-    static let unavailableReason = "GGUF downloads work. Inference is unavailable until the llama.cpp framework is linked into this build."
+    static var isVisionAvailable: Bool {
+        #if canImport(LlamaSwift)
+        return true
+        #else
+        return false
+        #endif
+    }
+
+    static let unavailableReason = "GGUF inference is unavailable in this build because the llama.cpp runtime is not linked."
+    static let visionUnavailableReason = "GGUF image input needs a matching mmproj file and a llama.cpp build with libmtmd support."
 }

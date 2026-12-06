@@ -12,7 +12,11 @@ struct RootView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let drawerWidth = min(340, proxy.size.width * 0.42)
+            let drawerWidth = min(360, max(220, proxy.size.width * 0.82), proxy.size.width)
+            let drawerShape = UnevenRoundedRectangle(
+                cornerRadii: .init(topLeading: 0, bottomLeading: 0, bottomTrailing: 28, topTrailing: 28),
+                style: .continuous
+            )
             ZStack(alignment: .leading) {
                 AmbientBackground(accent: settings.accent.color)
 
@@ -45,10 +49,16 @@ struct RootView: View {
                 SidebarView(width: drawerWidth)
                     .frame(width: drawerWidth)
                     .frame(maxHeight: .infinity)
-                    .background(.ultraThinMaterial)
-                    .overlay(alignment: .trailing) { Rectangle().fill(.white.opacity(0.10)).frame(width: 1) }
-                    .shadow(color: .black.opacity(0.35), radius: 18, x: 6, y: 0)
+                    .background {
+                        Color.clear.liquidGlass(in: drawerShape)
+                    }
+                    .clipShape(drawerShape)
+                    .shadow(color: .black.opacity(0.42), radius: 24, x: 8, y: 0)
+                    .opacity(router.isSidebarOpen ? 1 : 0.94)
+                    .scaleEffect(router.isSidebarOpen ? 1 : 0.985, anchor: .leading)
+                    .blur(radius: router.isSidebarOpen ? 0 : 2)
                     .offset(x: router.isSidebarOpen ? min(0, dragOffset) : -drawerWidth - 30)
+                    .allowsHitTesting(router.isSidebarOpen)
                     .simultaneousGesture(
                         DragGesture(minimumDistance: 24, coordinateSpace: .local)
                             .onChanged { value in
@@ -85,8 +95,8 @@ struct RootView: View {
             case .settings: SettingsView()
             }
         }
-        .transition(.opacity.combined(with: .scale(scale: 0.99)))
-        .animation(.spring(response: 0.35, dampingFraction: 0.85), value: router.section)
+        .transition(BLMTransitions.screen)
+        .animation(reduceMotion || settings.reduceAnimations ? nil : .spring(response: 0.42, dampingFraction: 0.9), value: router.section)
     }
 
     private var topBar: some View {
@@ -96,13 +106,14 @@ struct RootView: View {
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(.white.opacity(0.9))
                     .frame(width: 42, height: 42)
-                    .background(.white.opacity(0.08), in: Circle())
             }
-            .buttonStyle(PressableButtonStyle())
+            .adaptiveGlassButtonStyle()
+            .buttonBorderShape(.circle)
             .accessibilityLabel("Toggle sidebar")
 
             Text(router.section.title)
                 .font(.system(size: 15, weight: .semibold))
+                .contentTransition(.opacity)
                 .foregroundStyle(.white.opacity(0.75))
             Spacer()
         }
@@ -140,44 +151,45 @@ struct SidebarView: View {
         .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            header
-            newChatRow
-                .onChange(of: agentChatAvailable) { _, available in
-                    // If the team stops being valid while Agent Chat is open, leave it for the setup screen.
-                    if !available && router.section == .agentChat { router.select(.agent) }
-                }
-
-            ForEach(Array(sections.enumerated()), id: \.element) { index, section in
-                SidebarRow(section: section, isSelected: router.section == section, namespace: selectionNamespace) {
-                    Haptics.tap()
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82)) {
-                        router.select(section)
+        SystemGlassContainer(spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                header
+                newChatRow
+                    .onChange(of: agentChatAvailable) { _, available in
+                        // If the team stops being valid while Agent Chat is open, leave it for the setup screen.
+                        if !available && router.section == .agentChat { router.select(.agent) }
                     }
-                }
-                .staggered(index: index + 1, visible: open)
-            }
 
-            if agentChatAvailable {
-                Text("AGENT TEAM")
-                    .font(.system(size: 10, weight: .bold)).tracking(1.6)
-                    .foregroundStyle(.white.opacity(0.42))
-                    .padding(.horizontal, 14).padding(.top, 8)
-                    .transition(.opacity)
-                SidebarRow(section: .agentChat, isSelected: router.section == .agentChat, namespace: selectionNamespace) {
-                    Haptics.tap()
-                    withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82)) {
-                        router.select(.agentChat)
+                ForEach(Array(sections.enumerated()), id: \.element) { index, section in
+                    SidebarRow(section: section, isSelected: router.section == section, namespace: selectionNamespace) {
+                        Haptics.tap()
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82)) {
+                            router.select(section)
+                        }
                     }
+                    .staggered(index: index + 1, visible: open)
                 }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-                .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: agentChatAvailable)
+
+                if agentChatAvailable {
+                    Text("AGENT TEAM")
+                        .font(.system(size: 10, weight: .bold)).tracking(1.6)
+                        .foregroundStyle(.white.opacity(0.42))
+                        .padding(.horizontal, 14).padding(.top, 8)
+                        .transition(.opacity)
+                    SidebarRow(section: .agentChat, isSelected: router.section == .agentChat, namespace: selectionNamespace) {
+                        Haptics.tap()
+                        withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82)) {
+                            router.select(.agentChat)
+                        }
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: agentChatAvailable)
+                }
+
+                recentSection
+                Spacer(minLength: 8)
+                footer
             }
-
-            recentSection
-
-            Spacer(minLength: 8)
-            footer
         }
         .padding(.horizontal, 12)
         .padding(.top, 14)
@@ -204,14 +216,10 @@ struct SidebarView: View {
                         .font(.system(size: 15))
                 }
                 .padding(.horizontal, 12).padding(.vertical, 9)
-                .background(.white.opacity(0.08), in: Capsule())
+                .liquidGlass(in: Capsule(), interactive: true)
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             } else {
-                Image("AppMark")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 30, height: 30)
-                    .clipShape(Circle())
+                AnimatedBrandMark(size: 27)
                 Text("BLM")
                     .font(.system(size: 17, weight: .bold, design: .rounded))
                     .foregroundStyle(.white)
@@ -230,9 +238,9 @@ struct SidebarView: View {
                     .font(.system(size: 15, weight: .medium))
                     .foregroundStyle(.white.opacity(0.85))
                     .frame(width: 36, height: 36)
-                    .background(.white.opacity(0.08), in: Circle())
             }
-            .buttonStyle(PressableButtonStyle())
+            .adaptiveGlassButtonStyle()
+            .buttonBorderShape(.circle)
         }
         .padding(.horizontal, 6)
         .padding(.bottom, 10)
@@ -251,10 +259,10 @@ struct SidebarView: View {
             }
             .foregroundStyle(.white)
             .padding(.horizontal, 14).padding(.vertical, 12)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.1)))
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(PressableButtonStyle())
+        .adaptiveGlassButtonStyle()
+        .buttonBorderShape(.roundedRectangle(radius: 14))
         .staggered(index: 0, visible: open)
     }
 
@@ -319,10 +327,18 @@ struct SidebarView: View {
                     .foregroundStyle(.white.opacity(0.8))
                     .frame(width: 36, height: 36)
             }
-            .buttonStyle(PressableButtonStyle())
+            .adaptiveGlassButtonStyle()
+            .buttonBorderShape(.circle)
         }
         .padding(12)
-        .background(.white.opacity(0.06), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(Color.white.opacity(0.045))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7)
+        }
         .staggered(index: 12, visible: open)
     }
 }
@@ -350,9 +366,9 @@ struct SidebarRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 if isSelected {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(Color.white.opacity(0.12))
-                        .matchedGeometryEffect(id: "sidebar.selection", in: namespace)
+                    Color.clear
+                        .liquidGlass(cornerRadius: 14, interactive: true)
+                        .liquidGlassMorph("sidebar.selection", in: namespace)
                 }
             }
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -361,3 +377,4 @@ struct SidebarRow: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
+

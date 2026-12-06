@@ -1,5 +1,4 @@
 import Foundation
-import MLXLMCommon
 
 /// Runs an Agent Chat turn. The Leader plans, Builders run in sequence on their own models, the Leader reviews,
 /// and the final answer is saved with the activity that produced it. Every step is a real model call.
@@ -14,19 +13,14 @@ final class AgentOrchestrator: ObservableObject {
     @Published private(set) var activity: [AgentActivity] = []
     @Published private(set) var notice: String?
 
-    private let engine: InferenceEngine
     private let models: ModelManager
-    private let booster: AIBooster
     private let chats: AgentChatStore
     private let generation: GenerationService
     private var task: Task<Void, Never>?
     private var log: [AgentActivity] = []
 
-    init(engine: InferenceEngine, models: ModelManager, booster: AIBooster,
-         chats: AgentChatStore, generation: GenerationService) {
-        self.engine = engine
+    init(models: ModelManager, chats: AgentChatStore, generation: GenerationService) {
         self.models = models
-        self.booster = booster
         self.chats = chats
         self.generation = generation
     }
@@ -62,6 +56,7 @@ final class AgentOrchestrator: ObservableObject {
 
     private func run(request: String, conversationID: UUID, leader: AgentMember, builders: [AgentMember]) async {
         var finalText: String?
+        var builderOutputs: [String] = []
         do {
             let analysis = start(.leaderAnalyzing, agent: "Leader", model: leader.name, role: "Leader",
                                  task: "Analyze the request")
@@ -81,8 +76,10 @@ final class AgentOrchestrator: ObservableObject {
                 note(.leaderPlan, agent: "Leader", model: leader.name, role: "Leader",
                      detail: "Planned \(tasks.count) task(s) for the Builders.")
                 var results = try await runBuilders(tasks, request: request, builders: builders)
+                builderOutputs = results.map(\.output)
                 finalText = try await reviewLoop(request: request, leader: leader, builders: builders,
                                                  results: &results)
+                builderOutputs = results.map(\.output)
             default:
                 break
             }
@@ -96,9 +93,15 @@ final class AgentOrchestrator: ObservableObject {
             finalText = error.localizedDescription
         }
 
-        chats.append(AgentChatMessage(isUser: false, text: finalText ?? "No answer was produced.", activity: log),
+        finalText = AgentArtifactParser.preserveHTMLArtifact(
+            reply: finalText, request: request, builderOutputs: builderOutputs)
+        let visibleFinal = finalText?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let savedReply = visibleFinal.isEmpty
+            ? "The team finished this run, but the Leader did not return a visible answer. The activity log is attached below. Try the task again with a more specific request or a different Leader model."
+            : visibleFinal
+        chats.append(AgentChatMessage(isUser: false, text: savedReply, activity: log),
                      to: conversationID)
-        await engine.unload()
+        await generation.releaseAgentModel()
         activity = []
         log = []
         isRunning = false
@@ -177,35 +180,12 @@ final class AgentOrchestrator: ObservableObject {
         return a == b || a.contains(b) || b.contains(a)
     }
 
-    /// One real model call. Loads the model if needed, streams the reply, and records the MLX timings.
+    /// One model call using plain Swift values. MLX types stay inside GenerationService.
     private func complete(_ member: AgentMember, system: String, user: String,
                           tokenLimit: Int = 1024) async throws -> String {
-        guard let model = models.model(id: member.id) else { throw AgentRunError.modelMissing(member.name) }
-        try await engine.load(modelID: model.id, directory: models.directory(for: model), vision: false)
-        let active = await engine.activeMemoryBytes()
-        let decision = booster.decision(modelGB: model.downloadSizeGB, mlxActiveBytes: active)
-        await engine.setCacheLimit(bytes: decision.cacheLimitBytes)
-
-        let messages: [Chat.Message] = [.system(system), .user(user)]
-        let stream = try await engine.streamDetails(
-            messages, options: InferenceEngine.Options(maxTokens: tokenLimit, temperature: 0.4))
-        var raw = ""
-        for try await event in stream {
-            try Task.checkCancellation()
-            switch event {
-            case .chunk(let text):
-                raw += text
-            case .info(let info):
-                booster.record(tokens: info.generationTokenCount, generateSeconds: info.generateTime,
-                               promptSeconds: info.promptTime)
-            default:
-                break
-            }
-        }
-        if decision.mode.unloadsAfterReply {
-            await engine.unload()
-        }
-        return AgentPlanParser.visibleText(raw)
+        guard models.model(id: member.id) != nil else { throw AgentRunError.modelMissing(member.name) }
+        return try await generation.generateAgentReply(
+            modelID: member.id, system: system, user: user, tokenLimit: tokenLimit)
     }
 
     private func start(_ kind: AgentActivity.Kind, agent: String, model: String, role: String, task: String? = nil) -> UUID {

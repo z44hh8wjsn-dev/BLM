@@ -84,7 +84,7 @@ enum GGUFRepository {
 
 extension ModelDefinition {
     /// A library entry for one GGUF file. Its id is filesystem-safe, and it persists between launches once installed.
-    static func ggufEntry(repo: String, file: GGUFFile) -> ModelDefinition {
+    static func ggufEntry(repo: String, file: GGUFFile, projector: GGUFFile? = nil) -> ModelDefinition {
         let owner = repo.split(separator: "/", maxSplits: 1).first.map(String.init) ?? "Hugging Face"
         let repoName = repo.split(separator: "/", maxSplits: 1).last.map(String.init) ?? repo
         let stem = (file.name as NSString).deletingPathExtension
@@ -104,10 +104,11 @@ extension ModelDefinition {
             summary: file.isProjector ? "Vision projector for a GGUF vision-language model." : "GGUF file \(file.name).",
             modelType: "",
             isBuiltIn: false,
-            supportsVision: false,
+            supportsVision: projector != nil,
             sourceFormat: "GGUF",
             pipelineTag: nil,
             gated: nil,
-            ggufFileName: file.name)
+            ggufFileName: file.name,
+            ggufProjectorFileName: projector?.name)
     }
 }

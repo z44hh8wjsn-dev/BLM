@@ -15,8 +15,11 @@ struct LibraryView: View {
             Group {
                 if store.conversations.isEmpty {
                     emptyState
+                        .softAppear(delay: 0.08, distance: 12, scale: 0.97)
+                        .transition(BLMTransitions.glass)
                 } else if results.isEmpty {
                     ContentUnavailableView.search(text: query)
+                        .transition(BLMTransitions.glass)
                 } else {
                     List {
                         ForEach(results) { conversation in
@@ -50,7 +53,8 @@ struct LibraryView: View {
                         }
                     }
                     .scrollContentBackground(.hidden)
-                    .animation(.spring(response: 0.35, dampingFraction: 0.85), value: results.map(\.id))
+                    .animation(.spring(response: 0.42, dampingFraction: 0.9), value: results.map(\.id))
+                    .transition(.opacity)
                 }
             }
             .navigationTitle("Library")

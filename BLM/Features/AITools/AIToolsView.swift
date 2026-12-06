@@ -74,7 +74,9 @@ struct AIToolsView: View {
             VStack(alignment: .leading, spacing: 24) {
                 PageHeader(eyebrow: "Work with your text", title: "AI Tools",
                            subtitle: "Each tool runs your selected local model and opens the result as a conversation.")
+                    .softAppear(delay: 0.03)
                 ForEach(AITool.Category.allCases, id: \.self) { category in
+                    let categoryIndex = AITool.Category.allCases.firstIndex(of: category) ?? 0
                     VStack(alignment: .leading, spacing: 12) {
                         Text(category.rawValue.uppercased())
                             .font(.system(size: 10, weight: .bold)).tracking(1.6)
@@ -100,6 +102,7 @@ struct AIToolsView: View {
                             }
                         }
                     }
+                    .softAppear(delay: 0.10 + Double(categoryIndex) * 0.07, distance: 12)
                 }
             }
             .padding(28)

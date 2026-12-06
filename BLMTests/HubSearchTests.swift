@@ -30,7 +30,7 @@ final class HubSearchTests: XCTestCase {
         XCTAssertEqual(model.downloadSizeGB, 1.8, accuracy: 0.001)
     }
 
-    func testGGUFResultIsListedButNotRunnable() throws {
+    func testGGUFResultIsUnavailableInTheLogicTestBundleWithoutTheRuntimeDependency() throws {
         let model = ModelDefinition.fromHub(try decode()[1])
         XCTAssertEqual(model.sourceFormat, "GGUF")
         XCTAssertFalse(model.isRunnableHere)

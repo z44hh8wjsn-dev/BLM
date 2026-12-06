@@ -1,14 +1,28 @@
 # BLM — build and verification report
 
+## Current GGUF and vision integration (2026-12-06)
+
+The earlier sections below document previous checkpoints and are historical where they say that GGUF is not linked. The current source now declares `LlamaSwift` (minimum 3.1.1) on the **app target** and routes GGUF generation through `Core/Engine/LlamaEngine.swift`.
+
+- GGUF chat: model load, native chat-template formatting, tokenization, Metal layer offload, sampling, streamed UTF-8-safe token pieces, cancellation, and unload are implemented in the llama.cpp boundary.
+- Agent Mode: `GenerationService` sends GGUF Leader/Builder completions to the same engine while keeping the orchestrator on plain Swift strings.
+- GGUF downloads: language-model GGUF files remain distinct from `mmproj` projector files. The model detail can install a selected projector beside the GGUF; download, progress, cancel, header/size validation, and persisted projector selection are wired.
+- Vision: `PromptBuilder` passes saved image attachment URLs only when the selected GGUF has a projector installed. `LlamaEngine` builds image bitmaps, inserts llama.cpp's media marker into the chat template, tokenizes through `libmtmd`, evaluates multimodal prompt chunks and streams the answer. It checks `mtmd_support_vision` at load time and returns a clear error for a mismatched or text-only projector.
+- CI constraints: `LlamaSwift` is declared only on the BLM app target. The BLMTests logic-test target intentionally does not link it. The protected `.github/workflows/ios-build.yml` is unchanged.
+- Package platform note: the current upstream XCFramework has an iOS-device slice but no iOS Simulator slice; CI's app build uses `generic/platform=iOS`. The simulator test bundle is the host-free logic target and does not link BLM.
+- Safety note: the llama.cpp `libmtmd` API is upstream-marked experimental. Actual architecture/projector compatibility still requires physical-device testing.
+
+**Verification limit:** this Linux environment has Swift syntax parsing but no Xcode/iOS SDK, so it cannot type-check the app against the binary XCFramework, resolve packages through Xcode, run XCTest, load a GGUF, or validate image inference on the iPad. Those checks are still required on the CI runner and a physical iPad before claiming the runtime works end-to-end.
+
 ## Environment used for this work
 
-Linux container. **No Xcode, no Swift toolchain, no iOS SDK, no iPad, and no access to huggingface.co.** Nothing here has been compiled or run on a device.
+Linux container with Swift 6.2.1. **No Xcode, Apple iOS SDK, iOS Simulator, iPad, or access to huggingface.co.** Swift source can be syntax-parsed here, but SwiftUI type-checking, app compilation, and device execution cannot be performed.
 
 ## What was verified
 
 | Check | Result |
 |---|---|
-| Swift syntax, all 27 `.swift` files (tree-sitter Swift grammar) | Pass: 0 parse errors |
+| Swift syntax, app and test `.swift` files (`swiftc -frontend -parse`) | Pass: 0 parse errors |
 | `project.yml` parses as YAML | Pass |
 | `mlx-swift-lm` API used by `InferenceEngine` (`LLMModelFactory.loadContainer(from:using:)`, `ChatSession.streamResponse(to:)`, `GenerateParameters`, `Chat.Message`, `Memory.cacheLimit`, `Memory.clearCache`, `ModelContainer`) | Checked against the upstream source on `main` |
 | `HubClient.downloadSnapshot(of:revision:matching:progressHandler:)` usage | Checked against the mlx-swift-lm documentation example. Not checked against swift-huggingface source. |
@@ -169,25 +183,25 @@ size reporting in the index, compilation, and on-device behaviour. Tests use fix
 
 Implemented:
 - Sidebar: sections sorted A to Z. New "Agent" entry (Core/Generation/AppRouter.swift, Features/Root/RootView.swift).
-- Agent setup (Core/Agent/AgentSettings.swift, Features/Agent/AgentView.swift): on/off toggle, Liquid Glass
-  setup popup. With fewer than 3 downloaded models it shows "You need to download at least 3 models".
-  With 3 or more it shows Leader / Builder / Off per installed model. Enabling requires one Leader.
+- Agent setup (Core/Agent/AgentSettings.swift, Features/Agent/AgentView.swift): on/off toggle, team editor,
+  and validation. A valid team needs at least two installed models, one Leader and one or more Builders.
   Roles and the toggle are stored in UserDefaults.
 - Mention button above the chat bar, shown only when agent mode is on. Menu lists @everyone and one
   @handle per installed model. Selecting one inserts the token into the draft.
 - A message containing a mention of an installed model is sent with that model selected. This changes
   the global selected model.
-- "+" button opens a Liquid Glass menu with Photos (PhotosPicker, read through the same extraction
-  pipeline as Files) and Files.
+- "+" button opens a Liquid Glass menu with Photos (through `PhotoPickerSheet` backed by
+  `PHPickerViewController`) and Files. Selected photos pass through the existing extraction pipeline.
 - Start screen: plain icon rows, matching the reference screenshot.
 
 Not implemented:
 - Camera, Plugins and Think harder from the reference menu. They have no backing feature in this app.
-- Multi-model collaboration. Leader and Builder roles are stored but do not yet change how replies are generated.
+- Multi-model collaboration was later implemented in Agent Chat: the Leader plans and reviews while Builders
+  execute assigned tasks in sequence. MLX message construction stays inside `GenerationService.swift`.
 - @everyone has no effect beyond the menu entry.
 
-Not verified: compilation, on-device layout, and the PhotosPicker flow. Tests in
-BLMTests/AgentSettingsTests.swift cover only the requirement rules, and have not been run.
+Not verified: Xcode compilation, on-device layout, and the photo picker flow. See the current
+Getting Started and CI guardrail guides for the source tree's supported paths and runtime limitations.
 
 ## Auto screen fitter, rebuilt
 
@@ -415,3 +429,76 @@ Remaining limitations:
 - The Leader's JSON plan depends on the model following instructions. Small models may fail, and the text fallback is used.
 - Stopping during model loading may not interrupt the load itself.
 - Agent Chat is text only.
+
+## Voice orb and automatic silence pause
+
+Implemented:
+- Replaced the procedural `LiquidBubble` shown in Voice with `VoiceBubbleOrb`.
+- Extracted the central glass sphere from the supplied BLM app mark into a transparent `VoiceBubble.imageset`; the original app icon artwork remains unchanged.
+- Voice orb has a slow rotating sphere, two perspective orbital tracks, a moving glass satellite, a soft breathing glow, and microphone-level scaling. It uses the system Reduce Motion preference.
+- Added automatic listening completion after 1.8 seconds of quiet, but only after microphone activity first crosses the speech threshold. New speech cancels and resets the silence countdown.
+- Added a persisted Voice setting to enable/disable auto-pause; it defaults to enabled.
+
+Not verified:
+- Xcode compilation and AVAudioEngine/Speech behaviour on a physical iPad. Microphone thresholds can vary by device and environment; tune `speechActivityThreshold` if quiet speech is not detected or room noise keeps the listener active.
+
+## Motion polish pass (December 6, 2026)
+
+Implemented:
+- Added reusable `BLMTransitions.screen` and `BLMTransitions.glass` transitions.
+- Added `softAppear(delay:distance:scale:)` with a gentle opacity, blur, scale and offset entrance.
+- Refined staggered reveals for setup and sidebar rows.
+- Applied short staggered entrances to Home, Models, AI Tools, Agent and Voice content groups.
+- Applied fade-through transitions to navigation, Voice transcript/reply cards, onboarding selection highlights and Library states.
+- Added soft depth/blur to the sidebar drawer and an opacity content transition to the top-bar title.
+- Motion modifiers honour the system Reduce Motion preference; root navigation respects the app's Reduce Animations preference.
+- Added `DESIGN-ANIMATIONS.md` and a rendered Voice Orb motion reference under `Design-Previews/`.
+
+Verification:
+- All 61 Swift source files were parsed with Swift 6.2.1's frontend parser: no syntax diagnostics.
+- `project.yml` is parseable YAML.
+- ZIP integrity is checked after packaging.
+- Not verified: Xcode compilation, SwiftUI type checking against the iOS SDK, device rendering, actual animation frame rate or battery use. Those checks require Xcode and an iPad.
+
+
+## Native Apple Liquid Glass correction
+
+The previous custom surface was a visual imitation built from `.ultraThinMaterial`, gradients, and strokes. It was replaced in the current source with Apple's public SwiftUI Liquid Glass APIs for iOS 26 and later:
+
+- `glassEffect(_:in:)` for shape-based control surfaces and interactive text/composer surfaces.
+- `GlassEffectContainer` and `glassEffectID(_:in:)` / `glassEffectTransition(_:)` for grouped and morphing controls.
+- `.buttonStyle(.glass)` and `.buttonStyle(.glassProminent)` for native system button treatments.
+- Standard information cards remain quiet content surfaces; the glass treatment is reserved for navigation, composer, popover, and other control-layer UI.
+- Sheets no longer force `.ultraThinMaterial`, leaving the presentation appearance to the OS.
+- All new APIs are guarded with `#available(iOS 26.0, *)`; the app's iOS 17 deployment fallback remains in place.
+
+Verification for this pass: Swift syntax parser reports zero errors across all app and test Swift files. The Apple SDK is not installed in this environment, so API type-checking, Xcode compilation, screenshots, and physical-device appearance remain unverified.
+
+## Native Apple Liquid Glass correction (iOS 26+)
+
+This replaces the earlier custom-blur imitation for interactive controls. The prior `liquidGlass`
+helper was primarily `.ultraThinMaterial` plus a hand-authored gradient and border; that is **not**
+Apple's native Liquid Glass implementation.
+
+Implemented in this correction:
+- On iOS/iPadOS 26 and later, the shared control-surface helper uses SwiftUI `glassEffect`,
+  with `.interactive()` for controls intended to respond to touch.
+- Related controls are grouped in `GlassEffectContainer`; the selected sidebar item uses
+  `glassEffectID` and `glassEffectTransition(.matchedGeometry)` for native glass morphing.
+- Buttons on the sidebar, setup flow, chat, Agent screens, model screens and AI tools use the
+  system `.glass` or `.glassProminent` button styles where appropriate.
+- Search fields, chat composers, floating menus, the sidebar surface and selection indicator
+  use the native glass material. File/activity/information cards remain subdued content surfaces
+  rather than being blurred as decoration; their actual action buttons use native glass styles.
+- Forced `.presentationBackground(.ultraThinMaterial)` overrides have been removed so sheets
+  can use the system presentation treatment.
+- iOS 17–25 retain a restrained custom material fallback. The iOS 26+ native API calls are
+  guarded with `#available(iOS 26.0, *)`.
+
+Verification:
+- Parsed all 61 app and test Swift source files with Swift 6.2.1's `swiftc -frontend -parse`.
+- Parsed `project.yml` and all asset-catalog JSON files.
+- Confirmed the only remaining `.ultraThinMaterial` usage is in the pre-iOS-26 fallback.
+- Confirmed no `.presentationBackground(.ultraThinMaterial)` overrides remain.
+- **Not verified:** SwiftUI type-checking, Xcode build, simulator output, or visual rendering on an
+  iPad. This environment has no Xcode or Apple SDK, so those checks must still be run on macOS.

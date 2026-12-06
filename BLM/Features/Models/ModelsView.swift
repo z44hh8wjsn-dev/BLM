@@ -83,11 +83,12 @@ struct ModelsView: View {
                 VStack(alignment: .leading, spacing: 22) {
                     PageHeader(eyebrow: "Local model library", title: "Models",
                                subtitle: "Search all of Hugging Face, or use the models already on this iPad. Warnings estimate whether each model will run here.")
-                    recommendations
-                    sourcePicker
-                    searchRow
-                    if source == .library { fitFilterBar }
-                    results
+                        .softAppear(delay: 0.03)
+                    recommendations.softAppear(delay: 0.10, distance: 12)
+                    sourcePicker.softAppear(delay: 0.16, distance: 10)
+                    searchRow.softAppear(delay: 0.21, distance: 10)
+                    if source == .library { fitFilterBar.transition(BLMTransitions.glass) }
+                    results.animation(.easeInOut(duration: 0.24), value: hubStatus)
                     Text("Searches go to huggingface.co with only the search text, format and sort order. Downloads come from Hugging Face. Warnings are estimates from this iPad's memory and storage.")
                         .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
                 }
@@ -208,7 +209,8 @@ struct ModelsView: View {
     }
 
     private var searchRow: some View {
-        HStack(spacing: 12) {
+        SystemGlassContainer(spacing: 12) {
+            HStack(spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.4))
                 TextField(source == .library ? "Search installed and built-in models" : "Search Hugging Face",
@@ -229,9 +231,10 @@ struct ModelsView: View {
                 Label("Import", systemImage: "folder.badge.plus")
                     .font(.system(size: 13, weight: .semibold))
                     .padding(.horizontal, 14).padding(.vertical, 12)
-                    .liquidGlass(cornerRadius: 14)
             }
-            .buttonStyle(PressableButtonStyle())
+                .adaptiveGlassButtonStyle()
+                .buttonBorderShape(.roundedRectangle(radius: 14))
+            }
         }
     }
 

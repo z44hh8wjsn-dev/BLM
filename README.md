@@ -32,7 +32,10 @@ open BLM.xcodeproj
 2. Confirm **Increased Memory Limit** is present (it comes from `BLM/BLM.entitlements`).
 3. Select your iPad as the run destination and press Run.
 4. Xcode will resolve the Swift packages on first build. This can take several minutes.
-5. In the app: **Models ▸ Download** on *Llama 3.2 1B* (about 0.7 GB), then **Use model**, then **Chat**.
+5. In the app, choose your device and follow the built-in guided walkthrough.
+6. Open **Models**, install a model marked runnable, select it, and start a chat.
+
+The full user guide is in [Documentation/BLM-GETTING-STARTED.md](Documentation/BLM-GETTING-STARTED.md). The walkthrough can be replayed from **Settings → Getting started**.
 
 ## Architecture
 
@@ -49,10 +52,15 @@ BLM/
 │   ├── Documents/       DocumentExtractor (PDF, TXT, Markdown)
 │   └── Voice/           SpeechService (Speech + AVSpeechSynthesizer)
 ├── Components/          GlassPanel, AmbientBackground, AssistantOrb, MarkdownText, CodeHighlighter, Haptics
-├── Features/            Root (adaptive sidebar), Home, Chat, Models, Library, AITools, Voice, Settings
-├── Resources/           Assets.xcassets (BLM icon, AppMark, AccentColor)
+├── Features/            Root (adaptive sidebar), Home, Chat, Models, Library, AITools, Voice, Settings, Onboarding
+├── Resources/           Assets.xcassets (BLM icon, AppMark, VoiceBubble, walkthrough artwork)
 └── BLMTests/            Unit tests for logic that runs without a model
 ```
+
+### Voice
+
+- Voice mode uses the extracted glass sphere from the BLM app mark, with animated orbital rings, a moving glass satellite, and microphone-reactive glow.
+- Auto-pause is enabled by default: after speech is detected, 1.8 seconds of silence ends listening and submits the recognized transcript. It can be switched off in the Voice screen.
 
 ### Inference
 
@@ -61,9 +69,17 @@ BLM/
 ### Models
 
 - **Downloads** use `HubClient.downloadSnapshot` from `swift-huggingface`, restricted to `*.safetensors`, JSON, and tokenizer files. Files are copied into `Application Support/BLM/Models/<id>/`, which is excluded from iCloud backup.
-- **Validation** checks for `config.json`, a tokenizer, and `.safetensors` weights. It also checks `model_type` against the architectures this build supports. GGUF folders are rejected with a clear message.
+- **Validation** checks MLX folders for `config.json`, a tokenizer, `.safetensors` weights, and a supported `model_type`. GGUF weights are downloaded as individual `.gguf` files through the GGUF variants sheet and run using the bundled llama.cpp runtime.
 - **Import** takes a folder from Files through a security-scoped picker, validates it, and copies it into app storage.
 - **Storage check**: a download is refused before it starts if free space is clearly insufficient.
+
+### GGUF inference and vision
+
+- **Text generation** runs GGUF files through the `LlamaSwift` package, which wraps llama.cpp and its precompiled iOS-device XCFramework.
+- **Vision** uses llama.cpp `libmtmd`; install the matching `mmproj` file from the same Hugging Face repository after installing the language-model file. The engine checks that the loaded projector actually exposes vision before processing images.
+- GGUF generation is routed through the same Chat transcript and streaming UI as MLX. Agent completions can also use the selected GGUF model.
+- The package does not ship an iOS Simulator binary slice. The app target is built for iOS devices; simulator logic tests do not link the runtime.
+- Memory limits remain conservative (4K context on devices under 8 GB RAM). Actual model fit depends on architecture, quantization, image size, context length and other apps running.
 
 ### Recommendations
 
@@ -73,7 +89,7 @@ BLM/
 
 | Area | Status |
 |---|---|
-| Vision / image understanding | **Not implemented.** Needs `MLXVLM` plus a vision model and an image picker. The UI does not offer image attachments. |
+| Vision / image understanding | MLX vision models use their supported `vision_config`; GGUF vision models need a matching `mmproj` GGUF installed beside the language model. Upstream `libmtmd` is experimental, so compatibility varies. |
 | Pause / resume downloads | **Not implemented.** Cancel and retry are supported. Partial-download resume depends on the Hub client; not verified. |
 | Syntax highlighting | Keyword-based highlighter for common languages. Not a full lexer. |
 | Scanned PDFs | Rejected with a message. No OCR. |
@@ -87,3 +103,13 @@ BLM/
 - Replies, conversations, and attached documents are processed on the device.
 - The only network use is downloading a model from `huggingface.co` (blocked in Local-only mode) and, when on-device speech recognition is unavailable, Apple's speech service.
 - The app has no analytics, accounts, or API keys.
+
+## Motion and Liquid Glass
+
+BLM uses a shared fade-through and soft-reveal motion system across navigation, setup, Home, Models, AI Tools, Agent, Voice and Library. The effects use native SwiftUI transitions and springs, and respect Reduce Motion. See `DESIGN-ANIMATIONS.md` and the [Voice Orb animation preview](Design-Previews/BLM-Voice-Orb-Animation.mp4).
+
+## First-run walkthrough
+
+The initial device selection now opens a six-page guided tour covering model fit and downloads, chat and file attachments, voice permissions and silence auto-pause, Agent Mode roles, and local data handling. A Home checklist tracks the first installed-and-selected model and the first user chat. The tour can be reopened from Settings at any time. Original walkthrough artwork is stored in the app asset catalog; it is used by the actual onboarding UI rather than being archive padding.
+
+See [Documentation/CI-AND-ARCHITECTURE-GUARDRAILS.md](Documentation/CI-AND-ARCHITECTURE-GUARDRAILS.md) before changing app architecture or adding dependencies.

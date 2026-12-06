@@ -25,9 +25,9 @@ struct ModelDetailView: View {
                                 Label("View on Hugging Face", systemImage: "arrow.up.right.square")
                                     .font(.system(size: 13, weight: .semibold))
                                     .frame(maxWidth: .infinity).padding(.vertical, 12)
-                                    .liquidGlass(cornerRadius: 14)
                             }
-                            .buttonStyle(PressableButtonStyle())
+                            .adaptiveGlassButtonStyle()
+                            .buttonBorderShape(.roundedRectangle(radius: 14))
                         }
                         actionButtons(model)
                     }
@@ -142,9 +142,9 @@ struct ModelDetailView: View {
             Label(title, systemImage: "arrow.down.circle.fill")
                 .font(.system(size: 14, weight: .semibold)).foregroundStyle(.white)
                 .frame(maxWidth: .infinity).padding(.vertical, 13)
-                .liquidGlass(cornerRadius: 14)
         }
-        .buttonStyle(PressableButtonStyle())
+        .adaptiveGlassButtonStyle()
+        .buttonBorderShape(.roundedRectangle(radius: 14))
     }
 
     private func specs(_ model: ModelDefinition) -> some View {

@@ -25,6 +25,7 @@ final class GenerationService: ObservableObject {
     private let models: ModelManager
     private let settings: AppSettings
     private let engine: InferenceEngine
+    private let llamaEngine = LlamaEngine()
 
     let booster: AIBooster
 
@@ -56,10 +57,89 @@ final class GenerationService: ObservableObject {
         task?.cancel()
     }
 
+    /// Runs one Agent Mode completion at the MLX boundary. AgentOrchestrator passes plain strings
+    /// and never imports or constructs MLX message types itself.
+    func generateAgentReply(modelID: String, system: String, user: String, tokenLimit: Int) async throws -> String {
+        guard let model = models.model(id: modelID) else {
+            throw AgentGenerationError.modelUnavailable
+        }
+        if model.sourceFormat == "GGUF" {
+            await engine.unload()
+            guard let fileName = model.ggufFileName else { throw AgentGenerationError.modelUnavailable }
+            let path = models.directory(for: model).appendingPathComponent(fileName).path
+            var llamaSettings = LlamaEngine.Settings()
+            llamaSettings.contextLength = Self.ggufContextLength(for: model)
+            llamaSettings.maxNewTokens = min(max(128, tokenLimit), 1024)
+            let turns = [
+                LlamaEngine.ChatTurn(role: "system", content: system),
+                LlamaEngine.ChatTurn(role: "user", content: user)
+            ]
+            try await llamaEngine.load(path: path, settings: llamaSettings)
+            let stream = llamaEngine.generate(turns, settings: llamaSettings)
+            var raw = ""
+            for try await piece in stream {
+                try Task.checkCancellation()
+                raw += piece
+            }
+            return AgentPlanParser.visibleText(raw)
+        }
+
+        await llamaEngine.unload()
+        try await engine.load(modelID: model.id, directory: models.directory(for: model), vision: false)
+        let activeBytes = await engine.activeMemoryBytes()
+        let decision = booster.decision(modelGB: model.downloadSizeGB, mlxActiveBytes: activeBytes)
+        await engine.setCacheLimit(bytes: decision.cacheLimitBytes)
+
+        let messages: [Chat.Message] = [.system(system), .user(user)]
+        let options = InferenceEngine.Options(maxTokens: tokenLimit, temperature: 0.4)
+        let stream = try await engine.streamDetails(messages, options: options)
+        var raw = ""
+        var completion: GenerateCompletionInfo?
+
+        for try await event in stream {
+            try Task.checkCancellation()
+            switch event {
+            case .chunk(let text):
+                raw += text
+            case .info(let info):
+                completion = info
+            default:
+                break
+            }
+        }
+
+        if let completion {
+            booster.record(tokens: completion.generationTokenCount,
+                           generateSeconds: completion.generateTime,
+                           promptSeconds: completion.promptTime)
+        }
+        if decision.mode.unloadsAfterReply {
+            await engine.unload()
+        }
+        return AgentPlanParser.visibleText(raw)
+    }
+
+    /// Releases any model retained between sequential Agent Mode steps.
+    func releaseAgentModel() async {
+        await engine.unload()
+        await llamaEngine.unload()
+    }
+
+    enum AgentGenerationError: LocalizedError {
+        case modelUnavailable
+
+        var errorDescription: String? {
+            "The selected Agent model is no longer available. Refresh the team and try again."
+        }
+    }
+
     /// Frees model memory when iOS warns that memory is low and no reply is being generated.
     func handleMemoryWarning() {
         guard !isGenerating else { return }
-        Task { await engine.unload() }
+        Task {
+            await engine.unload()
+            await llamaEngine.unload()
+        }
     }
 
     private func startAssistantTurn(in conversationID: UUID) {
@@ -75,19 +155,14 @@ final class GenerationService: ObservableObject {
         }
         guard let conversation = store.conversation(conversationID) else { return }
 
+        let availableProjector = model.sourceFormat == "GGUF" ? models.projectorURL(for: model) : nil
+        let visionEnabled = model.sourceFormat == "GGUF" ? availableProjector != nil : model.supportsVision
         let transcript = PromptBuilder.history(
             for: Array(conversation.messages.dropLast()),
             system: settings.systemInstructions.replacingOccurrences(of: "{model}", with: model.name),
             characterBudget: Int(Double(settings.contextBudget) * booster.decision(modelGB: model.downloadSizeGB, mlxActiveBytes: 0).mode.contextScale),
-            visionEnabled: model.supportsVision)
-        // Map the dependency-free transcript to MLX chat messages at the MLX boundary.
-        let history: [Chat.Message] = transcript.map { message in
-            switch message.role {
-            case .system: return Chat.Message.system(message.content)
-            case .user: return Chat.Message.user(message.content, images: message.images.map { UserInput.Image.url($0) })
-            case .assistant: return Chat.Message.assistant(message.content)
-            }
-        }
+            visionEnabled: visionEnabled)
+        let ggufProjector = transcript.contains(where: { !$0.images.isEmpty }) ? availableProjector : nil
         let options = InferenceEngine.Options(maxTokens: settings.maxTokens, temperature: settings.temperature)
         let directory = models.directory(for: model)
 
@@ -96,12 +171,14 @@ final class GenerationService: ObservableObject {
         isGenerating = true
         task = Task { [weak self] in
             await self?.run(conversationID: conversationID, placeholderID: placeholder.id,
-                            modelID: model.id, directory: directory, isVision: model.supportsVision, history: history, options: options)
+                            model: model, directory: directory, projectorURL: ggufProjector,
+                            history: transcript, options: options)
         }
     }
 
-    private func run(conversationID: UUID, placeholderID: UUID, modelID: String, directory: URL, isVision: Bool,
-                     history: [Chat.Message], options: InferenceEngine.Options) async {
+    private func run(conversationID: UUID, placeholderID: UUID, model: ModelDefinition,
+                     directory: URL, projectorURL: URL?, history: [PromptBuilder.Message],
+                     options: InferenceEngine.Options) async {
         defer {
             task = nil
             isGenerating = false
@@ -112,14 +189,68 @@ final class GenerationService: ObservableObject {
         var lastFlush = Date.distantPast
 
         do {
-            try await engine.load(modelID: modelID, directory: directory, vision: isVision)
+            status = .loadingModel
+            if model.sourceFormat == "GGUF" {
+                await engine.unload()
+                guard let fileName = model.ggufFileName else { throw AgentGenerationError.modelUnavailable }
+                let modelURL = directory.appendingPathComponent(fileName)
+                guard FileManager.default.fileExists(atPath: modelURL.path) else {
+                    throw AgentGenerationError.modelUnavailable
+                }
+                var llamaSettings = LlamaEngine.Settings()
+                llamaSettings.contextLength = Self.ggufContextLength(for: model)
+                llamaSettings.batchSize = 128
+                llamaSettings.maxNewTokens = min(max(128, options.maxTokens), llamaSettings.contextLength / 2)
+                llamaSettings.temperature = Float(options.temperature)
+
+                let turns = history.map { message -> LlamaEngine.ChatTurn in
+                    let role: String
+                    switch message.role {
+                    case .system: role = "system"
+                    case .user: role = "user"
+                    case .assistant: role = "assistant"
+                    }
+                    return LlamaEngine.ChatTurn(role: role, content: message.content, images: message.images)
+                }
+                try await llamaEngine.load(path: modelURL.path, mmprojPath: projectorURL?.path,
+                                           settings: llamaSettings)
+                status = .generating
+                let stream = llamaEngine.generate(turns, settings: llamaSettings)
+                for try await piece in stream {
+                    try Task.checkCancellation()
+                    raw += piece
+                    if Date().timeIntervalSince(lastFlush) > 0.05 {
+                        lastFlush = Date()
+                        write(raw, placeholderID: placeholderID, in: conversationID, persist: false)
+                    }
+                }
+                let interrupted = Task.isCancelled
+                write(raw, placeholderID: placeholderID, in: conversationID, persist: true, interrupted: interrupted)
+                status = .idle
+                if !interrupted { Haptics.success() }
+                return
+            }
+
+            await llamaEngine.unload()
+            // MLX message objects are constructed only at this inference boundary.
+            let mlxHistory: [Chat.Message] = history.map { message in
+                switch message.role {
+                case .system:
+                    return Chat.Message.system(message.content)
+                case .user:
+                    let images = message.images.map { UserInput.Image.url($0) }
+                    return Chat.Message.user(message.content, images: images)
+                case .assistant:
+                    return Chat.Message.assistant(message.content)
+                }
+            }
+            try await engine.load(modelID: model.id, directory: directory, vision: model.supportsVision)
             let activeBytes = await engine.activeMemoryBytes()
-            let decision = booster.decision(modelGB: models.model(id: modelID)?.downloadSizeGB,
-                                            mlxActiveBytes: activeBytes)
+            let decision = booster.decision(modelGB: model.downloadSizeGB, mlxActiveBytes: activeBytes)
             await engine.setCacheLimit(bytes: decision.cacheLimitBytes)
             status = .generating
             var completion: GenerateCompletionInfo?
-            let stream = try await engine.streamDetails(history, options: options)
+            let stream = try await engine.streamDetails(mlxHistory, options: options)
             for try await event in stream {
                 switch event {
                 case .chunk(let text):
@@ -136,7 +267,6 @@ final class GenerationService: ObservableObject {
             }
             let interrupted = Task.isCancelled
             lastMLXActiveBytes = await engine.activeMemoryBytes()
-            // Token counts and times come from MLX's completion report, not from counting text pieces.
             if let completion {
                 booster.record(tokens: completion.generationTokenCount,
                                generateSeconds: completion.generateTime,
@@ -161,6 +291,13 @@ final class GenerationService: ObservableObject {
             status = .failed(message)
             Haptics.error()
         }
+    }
+
+    private static func ggufContextLength(for model: ModelDefinition) -> Int {
+        let physicalMemory = AIBooster.physicalMemoryGB
+        let deviceLimit = physicalMemory >= 8 ? 8192 : 4096
+        let advertised = model.contextLength > 0 ? model.contextLength : deviceLimit
+        return max(2048, min(advertised, deviceLimit))
     }
 
     private func write(_ raw: String, placeholderID: UUID, in conversationID: UUID,

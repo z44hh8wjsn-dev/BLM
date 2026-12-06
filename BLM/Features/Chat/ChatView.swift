@@ -36,11 +36,19 @@ struct ChatView: View {
             if models.selectedModel.map({ models.isInstalled($0) }) != true {
                 noModelBanner
             }
-            if let conversation, !conversation.messages.isEmpty {
-                transcript(conversation)
-            } else {
-                emptyState
+            Group {
+                if let conversation, !conversation.messages.isEmpty {
+                    transcript(conversation)
+                } else {
+                    emptyState
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The composer is a safe-area inset so it stays above the home indicator and keyboard
+        // in both orientations, including smaller Stage Manager windows.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             composer
         }
         .overlay(alignment: .bottom) {
@@ -205,9 +213,9 @@ struct ChatView: View {
             }
             .foregroundStyle(.white.opacity(0.9))
             .padding(.horizontal, 14).padding(.vertical, 10)
-            .liquidGlass(cornerRadius: 20)
         }
-        .buttonStyle(PressableButtonStyle())
+        .adaptiveGlassButtonStyle()
+        .buttonBorderShape(.capsule)
     }
 
     private func transcript(_ conversation: Conversation) -> some View {
@@ -286,9 +294,9 @@ struct ChatView: View {
                             .font(.system(size: 15, weight: .bold))
                             .foregroundStyle(.white.opacity(0.85))
                             .frame(width: 34, height: 30)
-                            .liquidGlass(cornerRadius: 10)
                     }
-                    .buttonStyle(PressableButtonStyle())
+                    .adaptiveGlassButtonStyle()
+                    .buttonBorderShape(.roundedRectangle)
                     Text("Agent mode").font(.system(size: 11)).foregroundStyle(.white.opacity(0.45))
                     Spacer()
                 }
@@ -338,17 +346,18 @@ struct ChatView: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 4)
-            .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 30, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(.white.opacity(0.1)))
+            .liquidGlass(cornerRadius: 30, interactive: true)
 
             if case .failed(let message) = generation.status {
                 Text(message).font(.system(size: 11)).foregroundStyle(.red.opacity(0.9)).lineLimit(2)
                     .padding(.horizontal, 14)
             }
         }
-        .padding(.leading, 28)
-        .padding(.trailing, 28)
-        .padding(.bottom, 24)
+        .padding(.leading, 20)
+        .padding(.trailing, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
         .overlay(alignment: .bottomLeading) {
             if showAttachMenu {
                 attachMenu

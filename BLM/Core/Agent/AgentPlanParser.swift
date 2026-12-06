@@ -102,7 +102,8 @@ enum AgentPrompts {
         You are the Leader of a local AI team. Your Builders are: \(names). \
         Decide whether the request needs Builders. Reply with JSON only. \
         For a simple question, reply: {"mode":"direct","answer":"<your complete answer>"}. \
-        For work that needs Builders, reply: {"mode":"delegate","tasks":[{"builder":"<Builder name>","task":"<a clear, self-contained task>"}]}. \
+        For coding, websites, browser games, or file-generation requests, delegate to a Builder and ask for a complete, runnable file. \
+        For other work that needs Builders, reply: {"mode":"delegate","tasks":[{"builder":"<Builder name>","task":"<a clear, self-contained task>"}]}. \
         Use only the Builder names listed above.
         """
     }
@@ -113,7 +114,8 @@ enum AgentPrompts {
             : "You may not request more work now, so reply with mode final."
         return """
         You are the Leader. You receive the Builders' results. Check them against the request. Reply with JSON only. \
-        If the results are good, reply: {"mode":"final","answer":"<one complete answer for the user>"}. \(revision)
+        If the results are good, reply: {"mode":"final","answer":"<one complete answer for the user>"}. \
+        For code or file requests, preserve the complete Builder source in the answer; never replace it with a summary. \(revision)
         """
     }
 
@@ -123,7 +125,12 @@ enum AgentPrompts {
     }
 
     static func builder(name: String) -> String {
-        "You are \(name), a Builder on a local AI team. Complete only the task you are given. Be accurate and concise. Return the result only."
+        """
+        You are \(name), a Builder on a local AI team. Complete only the task you are given. Be accurate.
+        For code, websites, games, or requested files, return the complete runnable source, not pseudocode or a summary.
+        For HTML, return one complete standalone HTML document with CSS and JavaScript included, inside a single ```html fenced code block.
+        Do not omit parts with phrases like 'continue here' or 'same as above'.
+        """
     }
 
     static func builderInput(request: String, task: String) -> String {

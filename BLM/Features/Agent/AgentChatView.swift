@@ -74,9 +74,9 @@ struct AgentChatView: View {
                 Text("Repair team in Agent Mode")
                     .font(.system(size: 14, weight: .semibold))
                     .padding(.horizontal, 18).padding(.vertical, 12)
-                    .liquidGlass(cornerRadius: 14)
             }
-            .buttonStyle(PressableButtonStyle())
+            .adaptiveGlassButtonStyle()
+            .buttonBorderShape(.roundedRectangle(radius: 14))
             Text("Your Agent Chat conversations are kept.")
                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
         }
@@ -91,95 +91,118 @@ struct AgentChatView: View {
             if let notice = chats.recoveryNotice ?? chats.saveError {
                 Label(notice, systemImage: "exclamationmark.triangle")
                     .font(.system(size: 11)).foregroundStyle(Palette.secondaryText)
-                    .padding(.horizontal, 20).padding(.top, 8)
+                    .padding(.horizontal, 18).padding(.top, 8)
             }
             header(leader: leader, builders: builders)
-            if let conversation = chats.selected, !conversation.messages.isEmpty || orchestrator.isRunning {
-                transcript(conversation)
-            } else {
-                emptyState(leader: leader, builders: builders)
+            Group {
+                if let conversation = chats.selected, !conversation.messages.isEmpty || orchestrator.isRunning {
+                    transcript(conversation)
+                } else {
+                    emptyState(leader: leader, builders: builders)
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             if let notice = orchestrator.notice {
                 Text(notice).font(.system(size: 11)).foregroundStyle(Palette.secondaryText)
-                    .padding(.horizontal, 24).padding(.bottom, 4)
+                    .padding(.horizontal, 18).padding(.vertical, 5)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 7)
+                    .liquidGlass(cornerRadius: 10)
             }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // Pin the composer to the actual safe-area edge. SwiftUI moves this inset above the
+        // keyboard and recalculates it for portrait, landscape, and Stage Manager window sizes.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
             composer(leader: leader)
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: orchestrator.isRunning)
     }
 
     private func header(leader: AgentMember, builders: [AgentMember]) -> some View {
-        HStack(spacing: 12) {
-            Menu {
-                ForEach(chats.conversations) { conversation in
-                    Button(conversation.title) { chats.selectedID = conversation.id }
+        SystemGlassContainer(spacing: 12) {
+            HStack(spacing: 12) {
+                Menu {
+                    ForEach(chats.conversations) { conversation in
+                        Button(conversation.title) { chats.selectedID = conversation.id }
+                    }
+                    Divider()
+                    Button { chats.create() } label: { Label("New Agent Chat", systemImage: "square.and.pencil") }
+                    if let current = chats.selected {
+                        Button { renameText = current.title; renaming = current } label: { Label("Rename", systemImage: "pencil") }
+                        Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(chats.selected?.title ?? AgentChatStore.defaultTitle)
+                            .font(.system(size: 16, weight: .semibold)).lineLimit(1)
+                        Text("Leader: \(leader.name) · \(builders.count) Builder(s)")
+                            .font(.system(size: 11)).foregroundStyle(Palette.secondaryText).lineLimit(1)
+                    }
                 }
-                Divider()
-                Button { chats.create() } label: { Label("New Agent Chat", systemImage: "square.and.pencil") }
-                if let current = chats.selected {
-                    Button { renameText = current.title; renaming = current } label: { Label("Rename", systemImage: "pencil") }
-                    Button(role: .destructive) { confirmDelete = true } label: { Label("Delete", systemImage: "trash") }
+                Spacer(minLength: 8)
+                Button { showTeam = true } label: {
+                    Image(systemName: "person.3")
+                        .font(.system(size: 15))
+                        .frame(width: 38, height: 38)
                 }
-            } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(chats.selected?.title ?? AgentChatStore.defaultTitle)
-                        .font(.system(size: 16, weight: .semibold)).lineLimit(1)
-                    Text("Leader: \(leader.name) · \(builders.count) Builder(s)")
-                        .font(.system(size: 11)).foregroundStyle(Palette.secondaryText).lineLimit(1)
+                .adaptiveGlassButtonStyle()
+                .buttonBorderShape(.circle)
+                .accessibilityLabel("Team")
+                Button { chats.create() } label: {
+                    Image(systemName: "square.and.pencil")
+                        .font(.system(size: 15))
+                        .frame(width: 38, height: 38)
                 }
+                .adaptiveGlassButtonStyle()
+                .buttonBorderShape(.circle)
+                .accessibilityLabel("New Agent Chat")
             }
-            Spacer(minLength: 8)
-            Button { showTeam = true } label: {
-                Image(systemName: "person.3")
-                    .font(.system(size: 15))
-                    .frame(width: 38, height: 38)
-                    .liquidGlass(cornerRadius: 12)
-            }
-            .buttonStyle(PressableButtonStyle())
-            .accessibilityLabel("Team")
-            Button { chats.create() } label: {
-                Image(systemName: "square.and.pencil")
-                    .font(.system(size: 15))
-                    .frame(width: 38, height: 38)
-                    .liquidGlass(cornerRadius: 12)
-            }
-            .buttonStyle(PressableButtonStyle())
-            .accessibilityLabel("New Agent Chat")
+            .padding(.horizontal, 20)
+            .padding(.vertical, 12)
         }
-        .padding(.horizontal, 20).padding(.vertical, 12)
     }
 
     private func emptyState(leader: AgentMember, builders: [AgentMember]) -> some View {
-        VStack(spacing: 22) {
-            Spacer(minLength: 0)
-            TeamAvatars(leader: leader, builders: builders)
-            VStack(spacing: 8) {
-                Text("Your AI team is ready.")
-                    .font(.system(size: 24, weight: .semibold))
-                Text("Give your Leader a task. Your Builders will help get it done.")
-                    .font(.system(size: 14)).foregroundStyle(Palette.secondaryText)
-                    .multilineTextAlignment(.center)
-            }
-            VStack(spacing: 10) {
-                ForEach(Self.examples, id: \.self) { example in
-                    Button {
-                        draft = example
-                        composerFocused = true
-                    } label: {
-                        Text(example)
-                            .font(.system(size: 13)).foregroundStyle(.white.opacity(0.85))
-                            .multilineTextAlignment(.leading)
-                            .padding(.horizontal, 14).padding(.vertical, 10)
-                            .frame(maxWidth: 520, alignment: .leading)
-                            .liquidGlass(cornerRadius: 16)
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 22) {
+                    Spacer(minLength: 18)
+                    TeamAvatars(leader: leader, builders: builders)
+                    VStack(spacing: 8) {
+                        Text("Your AI team is ready.")
+                            .font(.system(size: 24, weight: .semibold))
+                            .multilineTextAlignment(.center)
+                        Text("Give your Leader a task. Your Builders will help get it done.")
+                            .font(.system(size: 14)).foregroundStyle(Palette.secondaryText)
+                            .multilineTextAlignment(.center)
                     }
-                    .buttonStyle(PressableButtonStyle())
+                    VStack(spacing: 10) {
+                        ForEach(Self.examples, id: \.self) { example in
+                            Button {
+                                draft = example
+                                composerFocused = true
+                            } label: {
+                                Text(example)
+                                    .font(.system(size: 13)).foregroundStyle(.white.opacity(0.88))
+                                    .multilineTextAlignment(.leading)
+                                    .padding(.horizontal, 14).padding(.vertical, 12)
+                                    .frame(maxWidth: 520, alignment: .leading)
+                                    .frame(maxWidth: .infinity, alignment: .center)
+                            }
+                            .adaptiveGlassButtonStyle()
+                            .buttonBorderShape(.roundedRectangle(radius: 14))
+                        }
+                    }
+                    Spacer(minLength: 18)
                 }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
-            Spacer(minLength: 0)
+            .scrollIndicators(.hidden)
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func transcript(_ conversation: AgentConversation) -> some View {
@@ -195,8 +218,13 @@ struct AgentChatView: View {
                             .id("live")
                     }
                 }
-                .padding(.horizontal, 20).padding(.vertical, 12)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 820)
+                .frame(maxWidth: .infinity)
             }
+            .scrollIndicators(.hidden)
+            .scrollDismissesKeyboard(.interactively)
             .onChange(of: conversation.messages.count) { _, _ in
                 if let last = conversation.messages.last {
                     withAnimation(.spring(response: 0.35, dampingFraction: 0.9)) { proxy.scrollTo(last.id, anchor: .bottom) }
@@ -209,38 +237,35 @@ struct AgentChatView: View {
     }
 
     private func messageRow(_ message: AgentChatMessage) -> some View {
-        HStack {
-            if message.isUser { Spacer(minLength: 60) }
-            VStack(alignment: .leading, spacing: 8) {
-                Text(message.text)
-                    .font(.system(size: 15))
-                    .textSelection(.enabled)
-                    .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: 0) {
+            if message.isUser { Spacer(minLength: 28) }
+            VStack(alignment: .leading, spacing: 10) {
+                if message.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    Text("The team finished this run, but there is no visible reply. Open the activity panel to review its steps.")
+                        .font(.system(size: 14)).foregroundStyle(Palette.secondaryText)
+                } else {
+                    MarkdownText(source: message.text)
+                }
+
+                if !message.isUser, let artifact = AgentArtifactParser.htmlArtifact(in: message.text) {
+                    AgentHTMLAttachmentCard(artifact: artifact)
+                }
                 if !message.isUser, !message.activity.isEmpty {
-                    DisclosureGroup("Agent activity (\(message.activity.count))") {
-                        VStack(alignment: .leading, spacing: 10) {
-                            ForEach(message.activity) { item in
-                                ActivityRow(item: item)
-                            }
-                        }
-                        .padding(.top, 6)
-                    }
-                    .font(.system(size: 12))
-                    .tint(Palette.silver)
+                    AgentActivityDisclosure(activity: message.activity)
                 }
             }
-            .padding(14)
-            .frame(maxWidth: 620, alignment: .leading)
+            .padding(message.isUser ? 14 : 10)
+            .frame(maxWidth: 760, alignment: .leading)
             .background {
                 if message.isUser {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.1))
+                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white.opacity(0.09))
                 } else {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.clear)
+                    Color.clear
                 }
             }
-            if !message.isUser { Spacer(minLength: 0) }
+            if !message.isUser { Spacer(minLength: 28) }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: message.isUser ? .trailing : .leading)
     }
 
     /// Live steps from the orchestrator while a turn runs. Each entry is a real event.
@@ -256,44 +281,58 @@ struct AgentChatView: View {
         }
         .padding(14)
         .frame(maxWidth: 620, alignment: .leading)
-        .liquidGlass(cornerRadius: 18)
+        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Color.white.opacity(0.045)))
+        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7))
         .transition(.opacity.combined(with: .move(edge: .bottom)))
     }
 
     private func composer(leader: AgentMember) -> some View {
-        VStack(spacing: 6) {
-            HStack(alignment: .bottom, spacing: 10) {
-                TextField("Give \(leader.name) a task", text: $draft, axis: .vertical)
-                    .lineLimit(1...6)
-                    .focused($composerFocused)
-                    .padding(.horizontal, 16).padding(.vertical, 12)
-                    .liquidGlass(cornerRadius: 22)
-                if orchestrator.isRunning {
-                    Button { orchestrator.stop() } label: {
-                        Image(systemName: "stop.fill")
-                            .font(.system(size: 14, weight: .bold)).foregroundStyle(.black)
-                            .frame(width: 44, height: 44)
-                            .background(Palette.frost, in: Circle())
+        VStack(spacing: 7) {
+            SystemGlassContainer(spacing: 10) {
+                HStack(alignment: .bottom, spacing: 9) {
+                    TextField("Give \(leader.name) a task", text: $draft, axis: .vertical)
+                        .lineLimit(1...4)
+                        .focused($composerFocused)
+                        .submitLabel(.send)
+                        .onSubmit { if !orchestrator.isRunning { send(leader: leader) } }
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 10)
+                        .liquidGlass(cornerRadius: 22)
+
+                    if orchestrator.isRunning {
+                        Button { orchestrator.stop() } label: {
+                            Image(systemName: "stop.fill")
+                                .font(.system(size: 13, weight: .bold)).foregroundStyle(.primary)
+                                .frame(width: 44, height: 44)
+                        }
+                        .adaptiveGlassButtonStyle()
+                        .buttonBorderShape(.circle)
+                        .accessibilityLabel("Stop")
+                    } else {
+                        Button { send(leader: leader) } label: {
+                            Image(systemName: "arrow.up")
+                                .font(.system(size: 15, weight: .bold)).foregroundStyle(.primary)
+                                .frame(width: 44, height: 44)
+                        }
+                        .adaptiveGlassButtonStyle()
+                        .buttonBorderShape(.circle)
+                        .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.35 : 1)
+                        .accessibilityLabel("Send")
                     }
-                    .buttonStyle(PressableButtonStyle())
-                    .accessibilityLabel("Stop")
-                } else {
-                    Button { send(leader: leader) } label: {
-                        Image(systemName: "arrow.up")
-                            .font(.system(size: 15, weight: .bold)).foregroundStyle(.black)
-                            .frame(width: 44, height: 44)
-                            .background(Palette.frost, in: Circle())
-                    }
-                    .buttonStyle(PressableButtonStyle())
-                    .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .opacity(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.3 : 1)
-                    .accessibilityLabel("Send")
                 }
+                .frame(maxWidth: 820)
             }
-            Text("Text only in Agent Chat for now. Builders run one after another on this iPad.")
-                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
+            Text("Runs locally · Builders work one at a time on this iPad")
+                .font(.system(size: 10)).foregroundStyle(.white.opacity(0.38))
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .frame(maxWidth: 820, alignment: .leading)
         }
-        .padding(.horizontal, 20).padding(.bottom, 16)
+        .padding(.horizontal, 14)
+        .padding(.top, 11)
+        .padding(.bottom, 8)
+        .frame(maxWidth: .infinity)
     }
 
     private func send(leader: AgentMember) {
@@ -304,6 +343,116 @@ struct AgentChatView: View {
         draft = ""
         orchestrator.send(text, to: id, team: status)
         Haptics.tap()
+    }
+}
+
+/// A persistent, expandable activity panel attached to each assistant message.
+struct AgentActivityDisclosure: View {
+    let activity: [AgentActivity]
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Button {
+                withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) { expanded.toggle() }
+                Haptics.tap()
+            } label: {
+                HStack(spacing: 9) {
+                    Image(systemName: "waveform.path")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Palette.silver)
+                    Text("Agent activity")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.88))
+                    Text("\(activity.count)")
+                        .font(.system(size: 10, weight: .medium, design: .rounded).monospacedDigit())
+                        .foregroundStyle(Palette.secondaryText)
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(.white.opacity(0.08), in: Capsule())
+                    Spacer(minLength: 8)
+                    Text(expanded ? "Hide steps" : "View steps")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Palette.secondaryText)
+                    Image(systemName: expanded ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Palette.secondaryText)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint(expanded ? "Hides the agent activity steps" : "Shows the agent activity steps")
+
+            if expanded {
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(activity) { item in
+                        ActivityRow(item: item)
+                    }
+                }
+                .padding(.top, 3)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .padding(13)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.045)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7))
+    }
+}
+
+/// Turns a complete HTML code block into a real file that can be saved or shared from iPadOS.
+struct AgentHTMLAttachmentCard: View {
+    let artifact: AgentHTMLArtifact
+    @State private var fileURL: URL?
+    @State private var errorMessage: String?
+
+    var body: some View {
+        HStack(spacing: 11) {
+            Image(systemName: "chevron.left.forwardslash.chevron.right")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+                .frame(width: 38, height: 38)
+                .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            VStack(alignment: .leading, spacing: 3) {
+                Text(artifact.title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .lineLimit(1)
+                Text(fileURL?.lastPathComponent ?? "Standalone HTML file")
+                    .font(.system(size: 10)).foregroundStyle(Palette.secondaryText)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 6)
+            if let fileURL {
+                ShareLink(item: fileURL) {
+                    Label("Save", systemImage: "square.and.arrow.up")
+                        .font(.system(size: 11, weight: .semibold))
+                        .labelStyle(.titleAndIcon)
+                        .foregroundStyle(.black)
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                }
+                .adaptiveGlassButtonStyle()
+                .buttonBorderShape(.capsule)
+                .accessibilityLabel("Save HTML file")
+            } else if let errorMessage {
+                Text(errorMessage).font(.system(size: 10)).foregroundStyle(Palette.secondaryText)
+                    .lineLimit(2)
+            } else {
+                ProgressView().controlSize(.small)
+            }
+        }
+        .padding(12)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.045)))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7))
+        .onAppear(perform: prepareFile)
+    }
+
+    private func prepareFile() {
+        guard fileURL == nil else { return }
+        do {
+            fileURL = try FileExporter.write(artifact.html, title: artifact.title, as: .html)
+            errorMessage = nil
+        } catch {
+            errorMessage = "Could not create file"
+        }
     }
 }
 
@@ -421,9 +570,9 @@ struct AgentTeamPanel: View {
                         Label("Change team in Agent Mode", systemImage: "slider.horizontal.3")
                             .font(.system(size: 14, weight: .semibold))
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
-                            .liquidGlass(cornerRadius: 14)
                     }
-                    .buttonStyle(PressableButtonStyle())
+                    .adaptiveGlassButtonStyle()
+                    .buttonBorderShape(.roundedRectangle(radius: 14))
                     Text("Changing the team does not delete Agent Chat history.")
                         .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
                 }
@@ -436,7 +585,6 @@ struct AgentTeamPanel: View {
             }
         }
         .presentationDetents([.medium, .large])
-        .presentationBackground(.ultraThinMaterial)
     }
 
     private func section<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {

@@ -79,6 +79,29 @@ final class AgentTeamTests: XCTestCase {
 }
 
 final class AgentPlanParserTests: XCTestCase {
+    func testCompleteHTMLBuilderOutputIsPreservedWhenLeaderOmitsIt() {
+        let html = "<!doctype html>\n<html><head><title>Mini Game</title></head><body><h1>Play</h1></body></html>"
+        let builder = "```html\n\(html)\n```"
+        let reply = AgentArtifactParser.preserveHTMLArtifact(
+            reply: "Here is the game.", request: "Build me an HTML game", builderOutputs: [builder])
+        XCTAssertTrue(reply?.contains("```html") == true)
+        XCTAssertTrue(reply?.contains("<title>Mini Game</title>") == true)
+    }
+
+    func testHTMLArtifactTitleAndDocumentAreExtracted() {
+        let source = "```html\n<html><head><title>Test Page</title></head><body>Hi</body></html>\n```"
+        let artifact = AgentArtifactParser.htmlArtifact(in: source)
+        XCTAssertEqual(artifact?.title, "Test Page")
+        XCTAssertTrue(artifact?.html.contains("<body>Hi</body>") == true)
+    }
+
+    func testHTMLAttachmentIsNotAddedToOrdinaryTextRequests() {
+        let html = "```html\n<html><body>Hi</body></html>\n```"
+        let reply = AgentArtifactParser.preserveHTMLArtifact(
+            reply: "Done", request: "Explain this code", builderOutputs: [html])
+        XCTAssertEqual(reply, "Done")
+    }
+
     func testDirectAnswer() {
         XCTAssertEqual(AgentPlanParser.parsePlan(#"{"mode":"direct","answer":"Hi"}"#), .direct("Hi"))
     }
@@ -134,6 +157,20 @@ final class AgentChatStoreTests: XCTestCase {
         let id = store.create()
         store.append(AgentChatMessage(isUser: true, text: "Summarize the research notes"), to: id)
         XCTAssertEqual(store.selected?.title, "Summarize the research notes")
+    }
+
+    func testAssistantActivityIsPersistedWithItsReply() {
+        let file = tempFile()
+        defer { try? FileManager.default.removeItem(at: file) }
+        let store = AgentChatStore(fileURL: file)
+        let id = store.create()
+        let step = AgentActivity(id: UUID(), kind: .builderRunning, agentName: "Builder", modelName: "Local model",
+                                 role: "Builder", task: "Create the HTML file", status: .done,
+                                 seconds: 1.2, detail: "Complete source returned", date: Date())
+        store.append(AgentChatMessage(isUser: false, text: "The file is ready.", activity: [step]), to: id)
+
+        let reloaded = AgentChatStore(fileURL: file)
+        XCTAssertEqual(reloaded.selected?.messages.last?.activity, [step])
     }
 
     func testUnreadableStoreIsKeptNotOverwritten() throws {

@@ -126,14 +126,46 @@ final class AIBoosterTests: XCTestCase {
 
 @MainActor
 final class OnboardingStateTests: XCTestCase {
+    private func clearSavedState() {
+        UserDefaults.standard.removeObject(forKey: "blm.onboarding.completed")
+        UserDefaults.standard.removeObject(forKey: "blm.onboarding.device")
+        UserDefaults.standard.removeObject(forKey: "blm.onboarding.walkthroughComplete")
+    }
+
     func testCompletionPersistsAcrossInstances() {
+        clearSavedState()
         let first = OnboardingState()
         first.complete(with: .iPhone)
         let second = OnboardingState()
         XCTAssertTrue(second.isComplete)
         XCTAssertEqual(second.device, .iPhone)
+        XCTAssertTrue(second.shouldShowWalkthrough)
         second.reset()
         XCTAssertFalse(OnboardingState().isComplete)
+    }
+
+    func testWalkthroughCompletionPersistsAcrossInstances() {
+        clearSavedState()
+        let state = OnboardingState()
+        state.complete(with: .iPad)
+        XCTAssertTrue(state.shouldShowWalkthrough)
+        state.finishWalkthrough()
+
+        let restored = OnboardingState()
+        XCTAssertTrue(restored.isComplete)
+        XCTAssertFalse(restored.shouldShowWalkthrough)
+    }
+
+    func testWalkthroughCanBeReopenedFromSettings() {
+        clearSavedState()
+        let state = OnboardingState()
+        state.complete(with: .iPad)
+        state.finishWalkthrough()
+        state.startWalkthrough()
+
+        XCTAssertTrue(state.isComplete)
+        XCTAssertTrue(state.shouldShowWalkthrough)
+        XCTAssertTrue(OnboardingState().shouldShowWalkthrough)
     }
 }
 

@@ -2,9 +2,8 @@ import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Photo picker built on PHPickerViewController. SwiftUI's PhotosPickerItem is missing
-/// from the CI runner's PhotosUI SDK, so the picker goes through the item provider,
-/// which exists in every SDK. The selected image comes back as JPEG data.
+/// Photo picker built on PHPickerViewController. The selected image is read through
+/// the item provider and returned as JPEG data for consistent iOS 17 compatibility.
 struct PhotoPickerSheet: UIViewControllerRepresentable {
     @Binding var data: Data?
     @Environment(\.dismiss) private var dismiss

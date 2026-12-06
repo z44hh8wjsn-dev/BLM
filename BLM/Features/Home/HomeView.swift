@@ -6,24 +6,28 @@ struct HomeView: View {
     @EnvironmentObject private var models: ModelManager
     @EnvironmentObject private var generation: GenerationService
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var onboarding: OnboardingState
     @State private var device = DeviceProfile.current()
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                header
-                newConversationButton
-                betaNotice
+                header.softAppear(delay: 0.03, distance: 14)
+                newConversationButton.softAppear(delay: 0.10, distance: 12)
+                betaNotice.softAppear(delay: 0.16, distance: 10)
+                gettingStartedCard
                 ViewThatFits(in: .horizontal) {
                     HStack(alignment: .top, spacing: 18) {
                         leftColumn
                             .frame(maxWidth: .infinity)
+                            .softAppear(delay: 0.22, distance: 12)
                         rightColumn
                             .frame(width: 330)
+                            .softAppear(delay: 0.28, distance: 12)
                     }
                     VStack(spacing: 18) {
-                        leftColumn
-                        rightColumn
+                        leftColumn.softAppear(delay: 0.22, distance: 12)
+                        rightColumn.softAppear(delay: 0.28, distance: 12)
                     }
                 }
             }
@@ -31,6 +35,113 @@ struct HomeView: View {
         }
         .background(Color.clear)
         .onAppear { device = DeviceProfile.current() }
+    }
+
+
+    private var selectedModelReady: Bool {
+        guard let selected = models.selectedModel else { return false }
+        return models.isInstalled(selected) && selected.isRunnableHere
+    }
+
+    private var hasStartedChat: Bool {
+        store.conversations.contains { conversation in
+            conversation.messages.contains { $0.role == .user }
+        }
+    }
+
+    private var completedSetupSteps: Int {
+        (selectedModelReady ? 1 : 0) + (hasStartedChat ? 1 : 0)
+    }
+
+    @ViewBuilder
+    private var gettingStartedCard: some View {
+        if !selectedModelReady || !hasStartedChat {
+            GlassPanel {
+                VStack(alignment: .leading, spacing: 13) {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text("GETTING STARTED")
+                                .font(.system(size: 10, weight: .bold))
+                                .tracking(1.5)
+                                .foregroundStyle(.white.opacity(0.52))
+                            Text("Your first two steps")
+                                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                                .foregroundStyle(.white)
+                        }
+                        Spacer()
+                        Text("\(completedSetupSteps)/2")
+                            .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(.white.opacity(0.78))
+                    }
+
+                    ProgressView(value: Double(completedSetupSteps), total: 2)
+                        .tint(settings.accent.color)
+
+                    checklistRow(
+                        title: "Install and select a model",
+                        detail: "Choose a model marked runnable for this build.",
+                        complete: selectedModelReady,
+                        symbol: "square.stack.3d.up"
+                    ) {
+                        router.select(.models)
+                    }
+                    checklistRow(
+                        title: "Start your first conversation",
+                        detail: "Ask a question with your installed model.",
+                        complete: hasStartedChat,
+                        enabled: selectedModelReady,
+                        symbol: "bubble.left.and.text.bubble.right"
+                    ) {
+                        router.startNewConversation()
+                    }
+
+                    Button {
+                        onboarding.startWalkthrough()
+                    } label: {
+                        Label("Open the guided walkthrough", systemImage: "play.circle")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.8))
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.top, 2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .softAppear(delay: 0.20, distance: 10)
+        }
+    }
+
+    private func checklistRow(
+        title: String,
+        detail: String,
+        complete: Bool,
+        enabled: Bool = true,
+        symbol: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: 11) {
+                Image(systemName: complete ? "checkmark.circle.fill" : symbol)
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(complete ? Color.white : settings.accent.color)
+                    .frame(width: 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.92))
+                    Text(detail)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.50))
+                }
+                Spacer(minLength: 0)
+                Image(systemName: complete ? "checkmark" : "chevron.right")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.52))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(complete || !enabled)
     }
 
     private var betaNotice: some View {

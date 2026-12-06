@@ -25,6 +25,15 @@ final class SpeechService: NSObject, ObservableObject {
     @Published private(set) var inputLevel: CGFloat = 0
     @Published private(set) var transcript = ""
     @Published var errorMessage: String?
+    @Published var autoPauseEnabled: Bool = UserDefaults.standard.object(forKey: "voice.autoPauseEnabled") as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(autoPauseEnabled, forKey: "voice.autoPauseEnabled")
+            if !autoPauseEnabled {
+                silenceAutoPauseTask?.cancel()
+                silenceAutoPauseTask = nil
+            }
+        }
+    }
 
     private let recognizer = SFSpeechRecognizer(locale: .current)
     private let audioEngine = AVAudioEngine()
@@ -32,6 +41,10 @@ final class SpeechService: NSObject, ObservableObject {
     private var recognitionTask: SFSpeechRecognitionTask?
     private let synthesizer = AVSpeechSynthesizer()
     private var onFinalTranscript: ((String) -> Void)?
+    private var silenceAutoPauseTask: Task<Void, Never>?
+    private var detectedSpeechThisTurn = false
+    private let speechActivityThreshold: CGFloat = 0.13
+    private let silenceAutoPauseNanoseconds: UInt64 = 1_800_000_000
 
     override init() {
         super.init()
@@ -53,6 +66,9 @@ final class SpeechService: NSObject, ObservableObject {
 
     func startListening(onFinal: @escaping (String) -> Void) async {
         errorMessage = nil
+        silenceAutoPauseTask?.cancel()
+        silenceAutoPauseTask = nil
+        detectedSpeechThisTurn = false
         do {
             try await requestPermissions()
             guard let recognizer, recognizer.isAvailable else { throw VoiceError.recognizerUnavailable }
@@ -66,6 +82,9 @@ final class SpeechService: NSObject, ObservableObject {
 
     /// Stops the microphone and delivers the final transcript through the callback.
     func stopListening() {
+        silenceAutoPauseTask?.cancel()
+        silenceAutoPauseTask = nil
+        detectedSpeechThisTurn = false
         guard isListening else { return }
         audioEngine.stop()
         audioEngine.inputNode.removeTap(onBus: 0)
@@ -121,6 +140,9 @@ final class SpeechService: NSObject, ObservableObject {
         self.request = request
         self.onFinalTranscript = onFinal
         transcript = ""
+        detectedSpeechThisTurn = false
+        silenceAutoPauseTask?.cancel()
+        silenceAutoPauseTask = nil
 
         input.removeTap(onBus: 0)
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
@@ -137,7 +159,7 @@ final class SpeechService: NSObject, ObservableObject {
             let normalized = CGFloat(min(1, max(0, (20 * log10(max(rms, 0.000_01)) + 55) / 55)))
             Task { @MainActor in
                 guard let self, self.isListening || self.audioEngine.isRunning else { return }
-                self.inputLevel = max(normalized, self.inputLevel * 0.72)
+                self.receiveInputLevel(normalized)
             }
         }
         audioEngine.prepare()
@@ -157,6 +179,34 @@ final class SpeechService: NSObject, ObservableObject {
         }
     }
 
+
+    /// Smooths the orb's microphone level and arms a silence timer only after
+    /// the user has actually started speaking. Brief gaps are tolerated; a
+    /// continuous quiet period automatically ends the recognition request.
+    private func receiveInputLevel(_ normalized: CGFloat) {
+        inputLevel = max(normalized, inputLevel * 0.72)
+        guard autoPauseEnabled, isListening else { return }
+
+        if normalized >= speechActivityThreshold {
+            detectedSpeechThisTurn = true
+            silenceAutoPauseTask?.cancel()
+            silenceAutoPauseTask = nil
+            return
+        }
+
+        guard detectedSpeechThisTurn, silenceAutoPauseTask == nil else { return }
+        silenceAutoPauseTask = Task { [weak self] in
+            do {
+                try await Task.sleep(nanoseconds: self?.silenceAutoPauseNanoseconds ?? 1_800_000_000)
+            } catch {
+                return
+            }
+            guard let self, !Task.isCancelled, self.isListening, self.autoPauseEnabled else { return }
+            self.silenceAutoPauseTask = nil
+            self.stopListening()
+        }
+    }
+
     /// Returns the engine, tap, request and session to a clean state so the next start begins fresh.
     private func resetAudioGraph() {
         if audioEngine.isRunning { audioEngine.stop() }
@@ -168,6 +218,9 @@ final class SpeechService: NSObject, ObservableObject {
         onFinalTranscript = nil
         isListening = false
         inputLevel = 0
+        silenceAutoPauseTask?.cancel()
+        silenceAutoPauseTask = nil
+        detectedSpeechThisTurn = false
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 

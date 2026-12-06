@@ -274,8 +274,8 @@ enum DocumentExtractor {
             return Extraction(kind: "Web page", text: stripHTML(raw),
                               note: "HTML tags were removed and scripts and styles were ignored. Layout is flattened.")
         }
-        // Word files cannot be read on this iPad: NSAttributedString's .officeOpenXML
-        // and .docFormat readers are macOS-only. Fail honestly instead of producing nothing.
+        // Word files are not supported by the iPad document reader in this build.
+        // Fail clearly instead of returning an empty extraction.
         if ext == "docx" || ext == "doc" {
             throw Failure.unreadable("\(name) is a Word file, which this iPad cannot read. Export it as PDF and import that instead.")
         }

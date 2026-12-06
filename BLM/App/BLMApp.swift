@@ -24,8 +24,7 @@ struct BLMApp: App {
         let generation = GenerationService(store: store, models: models, settings: settings,
                                            engine: engine, booster: booster)
         let agentChats = AgentChatStore()
-        let orchestrator = AgentOrchestrator(engine: engine, models: models, booster: booster,
-                                             chats: agentChats, generation: generation)
+        let orchestrator = AgentOrchestrator(models: models, chats: agentChats, generation: generation)
         _settings = StateObject(wrappedValue: settings)
         _router = StateObject(wrappedValue: AppRouter())
         _store = StateObject(wrappedValue: store)
@@ -39,10 +38,12 @@ struct BLMApp: App {
     var body: some Scene {
         WindowGroup {
             AutoScreenFitter {
-                if onboarding.isComplete {
-                    RootView()
-                } else {
+                if !onboarding.isComplete {
                     DeviceSetupView()
+                } else if onboarding.shouldShowWalkthrough {
+                    FirstRunWalkthroughView()
+                } else {
+                    RootView()
                 }
             }
                 .environmentObject(settings)
