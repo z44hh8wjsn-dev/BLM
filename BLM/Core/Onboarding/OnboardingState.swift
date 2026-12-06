@@ -31,9 +31,10 @@ final class OnboardingState: ObservableObject {
 
     init() {
         let defaults = UserDefaults.standard
-        isComplete = defaults.bool(forKey: Keys.completed)
+        let completed = defaults.bool(forKey: Keys.completed)
+        isComplete = completed
         device = defaults.string(forKey: Keys.device).flatMap(SetupDevice.init(rawValue:))
-        shouldShowWalkthrough = isComplete && !defaults.bool(forKey: Keys.walkthroughComplete)
+        shouldShowWalkthrough = completed && !defaults.bool(forKey: Keys.walkthroughComplete)
     }
 
     /// Saves the chosen device and completes setup.
