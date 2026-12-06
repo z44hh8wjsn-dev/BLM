@@ -85,6 +85,7 @@ targets:
       - path: BLM/Core/Agent/AgentPlanParser.swift
       - path: BLM/Core/Booster/AIBooster.swift
       - path: BLM/Core/Onboarding/OnboardingState.swift
+      - path: BLM/Components/DesignSystem/Theme.swift
       - path: BLM/Components/Animations/LiquidBubble.swift
     dependencies:
       - package: SwiftHuggingFace
