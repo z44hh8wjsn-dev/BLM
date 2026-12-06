@@ -117,6 +117,7 @@ struct SidebarView: View {
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var store: ConversationStore
     @EnvironmentObject private var models: ModelManager
+    @EnvironmentObject private var agent: AgentSettings
 
     @State private var searching = false
     @Namespace private var selectionNamespace
