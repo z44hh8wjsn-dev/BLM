@@ -1,6 +1,6 @@
 import XCTest
 
-final class GGUFRepositoryTests: XCTestCase {
+final class GGUFRepositoryProjectorTests: XCTestCase {
     func testDetectsVisionProjectorsCaseInsensitively() {
         XCTAssertTrue(GGUFRepository.isProjector("mmproj-model-f16.gguf"))
         XCTAssertTrue(GGUFRepository.isProjector("vision/MMProj-Qwen.gguf"))
