@@ -1,0 +1,162 @@
+import SwiftUI
+
+/// First-launch screen. The user picks iPad or iPhone, then continues. Layout uses the available space
+/// only, so it works in portrait and landscape, and on every iPhone and iPad size.
+struct DeviceSetupView: View {
+    @EnvironmentObject private var onboarding: OnboardingState
+    @Namespace private var selectionNamespace
+    @State private var pending: SetupDevice?
+
+    var body: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    Spacer(minLength: 24)
+                    header
+                    Spacer(minLength: 36)
+                    question
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 16) { deviceCards }
+                        VStack(spacing: 16) { deviceCards }
+                    }
+                    .padding(.top, 18)
+                    Spacer(minLength: 32)
+                    continueButton
+                    Spacer(minLength: 24)
+                }
+                .frame(maxWidth: 640)
+                .frame(maxWidth: .infinity, minHeight: proxy.size.height)
+                .padding(.horizontal, 24)
+            }
+        }
+        .background(background)
+        .onAppear { pending = onboarding.device }
+    }
+
+    private var header: some View {
+        VStack(spacing: 14) {
+            Image("BLMOrb")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 96, height: 96)
+            Text("BLM")
+                .font(.system(size: 34, weight: .semibold))
+                .foregroundStyle(.white)
+            Text("Your AI. On Your Device.")
+                .font(.system(size: 15))
+                .foregroundStyle(Palette.secondaryText)
+        }
+    }
+
+    private var question: some View {
+        Text("Which device are you on?")
+            .font(.system(size: 20, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.92))
+            .padding(.top, 8)
+    }
+
+    @ViewBuilder
+    private var deviceCards: some View {
+        ForEach(SetupDevice.allCases) { device in
+            deviceCard(device)
+        }
+    }
+
+    private func deviceCard(_ device: SetupDevice) -> some View {
+        let isSelected = pending == device
+        return Button {
+            withAnimation(.spring(response: 0.42, dampingFraction: 0.82)) {
+                pending = device
+            }
+            Haptics.tap()
+        } label: {
+            VStack(spacing: 18) {
+                DeviceIllustration(device: device)
+                    .frame(height: 120)
+                Text(device.title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(.white)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 26)
+            .padding(.horizontal, 18)
+            .liquidGlass(cornerRadius: 26)
+            .background {
+                if isSelected {
+                    RoundedRectangle(cornerRadius: 26, style: .continuous)
+                        .fill(Color.white.opacity(0.08))
+                        .matchedGeometryEffect(id: "device.highlight", in: selectionNamespace)
+                }
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    .strokeBorder(Color.white.opacity(isSelected ? 0.9 : 0.0), lineWidth: 1.2)
+            }
+        }
+        .buttonStyle(PressableButtonStyle())
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private var continueButton: some View {
+        Button {
+            guard let pending else { return }
+            onboarding.complete(with: pending)
+            Haptics.success()
+        } label: {
+            Text("Continue")
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(.black)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+                .background(Palette.frost, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        }
+        .buttonStyle(PressableButtonStyle())
+        .disabled(pending == nil)
+        .opacity(pending == nil ? 0.3 : 1)
+        .animation(.easeOut(duration: 0.2), value: pending)
+    }
+
+    /// Black background with two faint monochrome glass shapes behind the content.
+    private var background: some View {
+        ZStack {
+            Palette.black
+            GeometryReader { proxy in
+                Ellipse()
+                    .fill(Color.white.opacity(0.05))
+                    .frame(width: proxy.size.width * 0.9, height: proxy.size.height * 0.35)
+                    .blur(radius: 60)
+                    .position(x: proxy.size.width * 0.2, y: proxy.size.height * 0.15)
+                Ellipse()
+                    .fill(Color(white: 0.6).opacity(0.06))
+                    .frame(width: proxy.size.width * 0.8, height: proxy.size.height * 0.3)
+                    .blur(radius: 70)
+                    .position(x: proxy.size.width * 0.85, y: proxy.size.height * 0.8)
+            }
+        }
+        .ignoresSafeArea()
+    }
+}
+
+/// Minimal outline of a device with an empty screen and a home indicator. Drawn at its own aspect ratio.
+struct DeviceIllustration: View {
+    let device: SetupDevice
+
+    var body: some View {
+        let landscape = device == .iPad
+        let corner: CGFloat = landscape ? 14 : 24
+        ZStack(alignment: .bottom) {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(Color.white.opacity(0.03))
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.85), lineWidth: 1.6)
+            RoundedRectangle(cornerRadius: corner * 0.6, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                .padding(7)
+            Capsule()
+                .fill(Color.white.opacity(0.7))
+                .frame(width: landscape ? 36 : 40, height: 3)
+                .padding(.bottom, 9)
+        }
+        .aspectRatio(landscape ? 1.44 : 0.47, contentMode: .fit)
+    }
+}

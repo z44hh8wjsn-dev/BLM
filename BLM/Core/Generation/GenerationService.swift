@@ -17,6 +17,8 @@ final class GenerationService: ObservableObject {
     @Published private(set) var isThinking = false
     /// Published so views refresh when a reply starts or ends. A computed property would not notify them.
     @Published private(set) var isGenerating = false
+    /// MLX's active memory in bytes, read after the last reply. Shown on the AI Booster dashboard.
+    @Published private(set) var lastMLXActiveBytes = 0
 
     private var task: Task<Void, Never>?
     private let store: ConversationStore
@@ -24,15 +26,18 @@ final class GenerationService: ObservableObject {
     private let settings: AppSettings
     private let engine: InferenceEngine
 
-    init(store: ConversationStore, models: ModelManager, settings: AppSettings, engine: InferenceEngine) {
+    let booster: AIBooster
+
+    init(store: ConversationStore, models: ModelManager, settings: AppSettings, engine: InferenceEngine, booster: AIBooster) {
         self.store = store
         self.models = models
         self.settings = settings
         self.engine = engine
+        self.booster = booster
     }
 
     func send(_ text: String, attachments: [AttachedDocument], in conversationID: UUID) {
-        guard !isGenerating, store.conversation(conversationID) != nil else { return }
+        guard !isGenerating, !InferenceLease.agentRunning, store.conversation(conversationID) != nil else { return }
         let message = ChatMessageRecord(role: .user, text: text, attachments: attachments)
         store.update(conversationID) { $0.messages.append(message) }
         store.autoTitleIfNeeded(conversationID)
@@ -70,11 +75,19 @@ final class GenerationService: ObservableObject {
         }
         guard let conversation = store.conversation(conversationID) else { return }
 
-        let history = PromptBuilder.history(
+        let transcript = PromptBuilder.history(
             for: Array(conversation.messages.dropLast()),
             system: settings.systemInstructions.replacingOccurrences(of: "{model}", with: model.name),
-            characterBudget: settings.contextBudget,
+            characterBudget: Int(Double(settings.contextBudget) * booster.decision(modelGB: model.downloadSizeGB, mlxActiveBytes: 0).mode.contextScale),
             visionEnabled: model.supportsVision)
+        // Map the dependency-free transcript to MLX chat messages at the MLX boundary.
+        let history: [Chat.Message] = transcript.map { message in
+            switch message.role {
+            case .system: return Chat.Message.system(message.content)
+            case .user: return Chat.Message.user(message.content, images: message.images.map { UserInput.Image.url($0) })
+            case .assistant: return Chat.Message.assistant(message.content)
+            }
+        }
         let options = InferenceEngine.Options(maxTokens: settings.maxTokens, temperature: settings.temperature)
         let directory = models.directory(for: model)
 
@@ -83,19 +96,12 @@ final class GenerationService: ObservableObject {
         isGenerating = true
         task = Task { [weak self] in
             await self?.run(conversationID: conversationID, placeholderID: placeholder.id,
-                            modelID: model.id, directory: directory, isVision: model.supportsVision,
-                            format: model.sourceFormat ?? "MLX",
-                            ggufPrompt: PromptBuilder.ggufPrompt(
-                                for: Array(conversation.messages.dropLast()),
-                                system: settings.systemInstructions.replacingOccurrences(of: "{model}", with: model.name),
-                                characterBudget: settings.contextBudget),
-                            history: history, options: options)
+                            modelID: model.id, directory: directory, isVision: model.supportsVision, history: history, options: options)
         }
     }
 
     private func run(conversationID: UUID, placeholderID: UUID, modelID: String, directory: URL, isVision: Bool,
-                     format: String, ggufPrompt: String,
-                     history: [PromptBuilder.Message], options: InferenceEngine.Options) async {
+                     history: [Chat.Message], options: InferenceEngine.Options) async {
         defer {
             task = nil
             isGenerating = false
@@ -106,32 +112,41 @@ final class GenerationService: ObservableObject {
         var lastFlush = Date.distantPast
 
         do {
-            try await engine.load(modelID: modelID, directory: directory, vision: isVision, format: format)
+            try await engine.load(modelID: modelID, directory: directory, vision: isVision)
+            let activeBytes = await engine.activeMemoryBytes()
+            let decision = booster.decision(modelGB: models.model(id: modelID)?.downloadSizeGB,
+                                            mlxActiveBytes: activeBytes)
+            await engine.setCacheLimit(bytes: decision.cacheLimitBytes)
             status = .generating
-            let stream: AsyncThrowingStream<String, Error>
-            if format.uppercased() == "GGUF" {
-                stream = try await engine.streamGGUF(ggufPrompt, options: options)
-            } else {
-                // MLX boundary: translate the dependency-free transcript into MLX chat messages.
-                let chatHistory: [Chat.Message] = history.map { message in
-                    switch message.role {
-                    case .system: return Chat.Message.system(message.content)
-                    case .user: return Chat.Message.user(message.content, images: message.images.map { UserInput.Image.url($0) })
-                    case .assistant: return Chat.Message.assistant(message.content)
+            var completion: GenerateCompletionInfo?
+            let stream = try await engine.streamDetails(history, options: options)
+            for try await event in stream {
+                switch event {
+                case .chunk(let text):
+                    raw += text
+                    if Date().timeIntervalSince(lastFlush) > 0.05 {
+                        lastFlush = Date()
+                        write(raw, placeholderID: placeholderID, in: conversationID, persist: false)
                     }
-                }
-                stream = try await engine.stream(chatHistory, options: options)
-            }
-            for try await chunk in stream {
-                raw += chunk
-                if Date().timeIntervalSince(lastFlush) > 0.05 {
-                    lastFlush = Date()
-                    write(raw, placeholderID: placeholderID, in: conversationID, persist: false)
+                case .info(let info):
+                    completion = info
+                default:
+                    break
                 }
             }
             let interrupted = Task.isCancelled
+            lastMLXActiveBytes = await engine.activeMemoryBytes()
+            // Token counts and times come from MLX's completion report, not from counting text pieces.
+            if let completion {
+                booster.record(tokens: completion.generationTokenCount,
+                               generateSeconds: completion.generateTime,
+                               promptSeconds: completion.promptTime)
+            }
             write(raw, placeholderID: placeholderID, in: conversationID, persist: true, interrupted: interrupted)
             status = .idle
+            if decision.mode.unloadsAfterReply {
+                await engine.unload()
+            }
             if !interrupted { Haptics.success() }
         } catch is CancellationError {
             write(raw, placeholderID: placeholderID, in: conversationID, persist: true, interrupted: true)

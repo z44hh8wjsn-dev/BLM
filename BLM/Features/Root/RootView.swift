@@ -5,6 +5,8 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var settings: AppSettings
+    @EnvironmentObject private var agent: AgentSettings
+    @EnvironmentObject private var models: ModelManager
     @State private var dragOffset: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -18,7 +20,6 @@ struct RootView: View {
                     topBar
                     detail
                 }
-                .padding(.trailing, Layout.assistiveTouchInset)
 
                 if router.isSidebarOpen {
                     Color.black.opacity(0.42)
@@ -78,6 +79,9 @@ struct RootView: View {
             case .library: LibraryView()
             case .tools: AIToolsView()
             case .voice: VoiceView()
+            case .agent: AgentView()
+            case .agentChat: AgentChatView()
+            case .booster: AIBoosterView()
             case .settings: SettingsView()
             }
         }
@@ -122,12 +126,26 @@ struct SidebarView: View {
     @FocusState private var searchFocused: Bool
 
     private var open: Bool { router.isSidebarOpen }
-    private let sections = AppSection.allCases.filter { $0 != .chat }
+
+    /// Visible only while Agent Chat is switched on and the saved team passes validation.
+    private var agentChatAvailable: Bool {
+        AgentTeamValidator.chatAvailable(
+            enabled: agent.isEnabled,
+            status: AgentTeamValidator.status(roles: agent.roles, models: models.models, installed: models.installedIDs))
+    }
+    /// Sidebar entries in A to Z order, excluding the chat entry which lives in the header.
+    private let sections = AppSection.allCases
+        .filter { $0 != .chat && $0 != .agentChat }
+        .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
             newChatRow
+                .onChange(of: agentChatAvailable) { _, available in
+                    // If the team stops being valid while Agent Chat is open, leave it for the setup screen.
+                    if !available && router.section == .agentChat { router.select(.agent) }
+                }
 
             ForEach(Array(sections.enumerated()), id: \.element) { index, section in
                 SidebarRow(section: section, isSelected: router.section == section, namespace: selectionNamespace) {
@@ -137,6 +155,22 @@ struct SidebarView: View {
                     }
                 }
                 .staggered(index: index + 1, visible: open)
+            }
+
+            if agentChatAvailable {
+                Text("AGENT TEAM")
+                    .font(.system(size: 10, weight: .bold)).tracking(1.6)
+                    .foregroundStyle(.white.opacity(0.42))
+                    .padding(.horizontal, 14).padding(.top, 8)
+                    .transition(.opacity)
+                SidebarRow(section: .agentChat, isSelected: router.section == .agentChat, namespace: selectionNamespace) {
+                    Haptics.tap()
+                    withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82)) {
+                        router.select(.agentChat)
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+                .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: agentChatAvailable)
             }
 
             recentSection

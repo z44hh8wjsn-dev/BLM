@@ -152,9 +152,6 @@ struct ModelDetailView: View {
             VStack(spacing: 14) {
                 row("Developer", model.publisher)
                 row("Format", model.sourceFormat ?? "MLX")
-                if let filename = model.artifactFilename {
-                    row("Hugging Face file", filename)
-                }
                 row("Architecture", model.modelType.isEmpty ? "Checked after download" : model.modelType)
                 row("Parameters", model.parameterCount)
                 row("Capabilities", model.capabilityLabels.joined(separator: " · "))

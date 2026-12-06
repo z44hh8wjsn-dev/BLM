@@ -48,19 +48,6 @@ final class PromptBuilderTests: XCTestCase {
         XCTAssertTrue(rendered.contains("Body text"))
         XCTAssertTrue(rendered.contains("notes.md"))
     }
-
-    func testGGUFPromptIncludesSystemAndRoleLabels() {
-        let messages = [
-            ChatMessageRecord(role: .user, text: "Hello"),
-            ChatMessageRecord(role: .assistant, text: "Hi there")
-        ]
-        let prompt = PromptBuilder.ggufPrompt(for: messages, system: "Be concise", characterBudget: 1000)
-        XCTAssertTrue(prompt.contains("System:"))
-        XCTAssertTrue(prompt.contains("Be concise"))
-        XCTAssertTrue(prompt.contains("User:"))
-        XCTAssertTrue(prompt.contains("Assistant:"))
-        XCTAssertTrue(prompt.hasSuffix("Assistant:\n"))
-    }
 }
 
 @MainActor
@@ -114,21 +101,11 @@ final class DeviceProfileTests: XCTestCase {
 }
 
 final class ModelValidationTests: XCTestCase {
-    func testAcceptsOneNonEmptyGGUFFile() throws {
+    func testRejectsGGUFFolder() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: folder.appendingPathComponent("model.gguf").path, contents: Data([1, 2, 3]))
-        XCTAssertEqual(try ModelFolderValidator.validate(folder: folder), "gguf")
-        try? FileManager.default.removeItem(at: folder)
-    }
-
-    func testRejectsMultipleGGUFFiles() throws {
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        FileManager.default.createFile(atPath: folder.appendingPathComponent("model.gguf").path, contents: Data([1]))
-        FileManager.default.createFile(atPath: folder.appendingPathComponent("other.gguf").path, contents: Data([2]))
-        XCTAssertThrowsError(try ModelFolderValidator.validate(folder: folder))
-        try? FileManager.default.removeItem(at: folder)
+        FileManager.default.createFile(atPath: folder.appendingPathComponent("model.gguf").path, contents: Data())
+        XCTAssertThrowsError(try ModelManager.validate(folder: folder))
     }
 
     func testRejectsUnsupportedArchitecture() throws {
@@ -137,6 +114,6 @@ final class ModelValidationTests: XCTestCase {
         FileManager.default.createFile(atPath: folder.appendingPathComponent("model.safetensors").path, contents: Data())
         FileManager.default.createFile(atPath: folder.appendingPathComponent("tokenizer.json").path, contents: Data())
         try Data(#"{"model_type":"mamba"}"#.utf8).write(to: folder.appendingPathComponent("config.json"))
-        XCTAssertThrowsError(try ModelFolderValidator.validate(folder: folder))
+        XCTAssertThrowsError(try ModelManager.validate(folder: folder))
     }
 }

@@ -10,10 +10,40 @@ enum InstallState: Equatable {
 
 @MainActor
 final class ModelManager: ObservableObject {
-    // Shared with the logic-test bundle, which compiles ModelValidation.swift directly
-    // so tests run without loading the app target (and its MLX/Metal frameworks,
-    // which abort at load on the iOS simulator).
-    typealias ManagerError = ModelFolderValidator.Error
+    enum ManagerError: LocalizedError {
+        case invalidRepository(String)
+        case insufficientStorage(needGB: Double, freeGB: Double)
+        case localOnlyBlocksDownload
+        case missingFiles
+        case ggufNotSupported
+        case unsupportedArchitecture(String)
+        case notGGUF
+        case incompleteDownload(expected: Int64, actual: Int64)
+        case cancelled
+
+        var errorDescription: String? {
+            switch self {
+            case .invalidRepository(let repo):
+                return "“\(repo)” is not a valid Hugging Face repository."
+            case .insufficientStorage(let need, let free):
+                return String(format: "Not enough free storage. This model needs about %.1f GB; %.1f GB is free.", need, free)
+            case .localOnlyBlocksDownload:
+                return "Local-only mode is on, so downloads are disabled. Turn it off in Settings to download."
+            case .missingFiles:
+                return "The folder is missing config.json, tokenizer files, or .safetensors weights."
+            case .ggufNotSupported:
+                return "GGUF files are not supported. Choose an MLX-format model folder (.safetensors)."
+            case .unsupportedArchitecture(let type):
+                return "This model’s architecture “\(type)” is not supported. Supported: \(ModelDefinition.supportedModelTypes.sorted().joined(separator: ", "))."
+            case .incompleteDownload(let expected, let actual):
+                return "The download is incomplete: \(actual) bytes arrived, \(expected) were expected. It was discarded."
+            case .notGGUF:
+                return "The file does not start with the GGUF header, so it is not a GGUF model."
+            case .cancelled:
+                return "Download cancelled."
+            }
+        }
+    }
 
     @Published private(set) var models: [ModelDefinition]
     @Published private(set) var states: [String: InstallState] = [:]
@@ -113,17 +143,10 @@ final class ModelManager: ObservableObject {
                 throw ManagerError.invalidRepository(repo)
             }
             let client = HubClient()
-            let patterns: [String]
-            if model.sourceFormat == "GGUF" {
-                guard let filename = model.artifactFilename else { throw ManagerError.noGGUFArtifact }
-                patterns = [filename]
-            } else {
-                patterns = ["*.safetensors", "*.json", "*.model", "*.txt", "*.jinja"]
-            }
             let snapshot = try await client.downloadSnapshot(
                 of: repoID,
                 revision: "main",
-                matching: patterns,
+                matching: ["*.safetensors", "*.json", "*.model", "*.txt", "*.jinja"],
                 progressHandler: { @MainActor progress in
                     self.states[model.id] = .downloading(progress.fractionCompleted)
                 })
@@ -132,26 +155,10 @@ final class ModelManager: ObservableObject {
             let destination = directory(for: model)
             try? fileManager.removeItem(at: destination)
             try fileManager.createDirectory(at: destination, withIntermediateDirectories: true)
-            if let enumerator = fileManager.enumerator(
-                at: snapshot,
-                includingPropertiesForKeys: [.isDirectoryKey],
-                options: [.skipsHiddenFiles]
-            ) {
-                for case let item as URL in enumerator {
-                    let relativePath = String(item.path.dropFirst(snapshot.path.count + 1))
-                    let target = destination.appendingPathComponent(relativePath)
-                    let values = try? item.resourceValues(forKeys: [.isDirectoryKey])
-                    if values?.isDirectory == true {
-                        try fileManager.createDirectory(at: target, withIntermediateDirectories: true)
-                    } else {
-                        try fileManager.createDirectory(
-                            at: target.deletingLastPathComponent(),
-                            withIntermediateDirectories: true
-                        )
-                        // Hub snapshots are symlinks into a blob cache. Resolve them so the copy is self-contained.
-                        try fileManager.copyItem(at: item.resolvingSymlinksInPath(), to: target)
-                    }
-                }
+            for item in try fileManager.contentsOfDirectory(at: snapshot, includingPropertiesForKeys: nil) {
+                // Hub snapshots are symlinks into a blob cache. Resolve them so the copy is self-contained.
+                try fileManager.copyItem(at: item.resolvingSymlinksInPath(),
+                                         to: destination.appendingPathComponent(item.lastPathComponent))
             }
             let type = try Self.validate(folder: destination)
             if let index = models.firstIndex(where: { $0.id == model.id }) {
@@ -169,12 +176,90 @@ final class ModelManager: ObservableObject {
             states[model.id] = .failed(error.localizedDescription)
         }
         refreshInstalled()
+    }
+
+    /// Downloads one GGUF file from a repository. Each file is listed as its own model, so it can be installed, kept or deleted.
+    func downloadGGUF(_ file: GGUFFile, repo: String) {
+        let model = ModelDefinition.ggufEntry(repo: repo, file: file)
+        guard downloadTasks[model.id] == nil else { return }
+        guard !localOnlyMode else {
+            states[model.id] = .failed(ManagerError.localOnlyBlocksDownload.localizedDescription)
+            return
+        }
+        registerDiscovered(model)
+        let freeGB = Double(DeviceProfile.current().freeStorageBytes) / 1_000_000_000
+        let needGB = Double(file.sizeBytes) / 1_000_000_000 * 1.05 + 0.2
+        guard freeGB >= needGB else {
+            states[model.id] = .failed(ManagerError.insufficientStorage(needGB: needGB, freeGB: freeGB).localizedDescription)
+            return
+        }
+        guard let url = GGUFRepository.downloadURL(repo: repo, file: file.name) else {
+            states[model.id] = .failed("“\(file.name)” could not be turned into a download address.")
+            return
+        }
+        states[model.id] = .downloading(0)
+        let folder = directory(for: model)
+        downloadTasks[model.id] = Task {
+            await self.runGGUFDownload(model, url: url, expectedBytes: file.sizeBytes,
+                                       destination: folder.appendingPathComponent(file.name),
+                                       resumeURL: folder.appendingPathComponent("resume.data"))
+        }
+    }
+
+    private func runGGUFDownload(_ model: ModelDefinition, url: URL, expectedBytes: Int64,
+                                 destination: URL, resumeURL: URL) async {
+        defer { downloadTasks[model.id] = nil }
+        let id = model.id
+        let downloader = GGUFDownloader(destination: destination, resumeURL: resumeURL) { [weak self] fraction in
+            Task { @MainActor in self?.states[id] = .downloading(fraction) }
+        }
+        do {
+            _ = try await downloader.download(from: url)
+            try Self.validateGGUFHeader(destination, expectedBytes: expectedBytes)
+            states[id] = .installed
+        } catch is CancellationError {
+            let canResume = FileManager.default.fileExists(atPath: resumeURL.path)
+            states[id] = .failed(ManagerError.cancelled.localizedDescription + (canResume ? " Download again to resume." : ""))
+        } catch {
+            states[id] = .failed(error.localizedDescription)
+        }
+        refreshInstalled()
         saveCustomModels()
+    }
+
+    /// A GGUF file starts with the bytes "GGUF". Anything else is removed rather than kept as an installed model.
+    /// The two-argument form also checks the completed size, so a truncated download is discarded.
+    static func validateGGUFHeader(_ file: URL, expectedBytes: Int64) throws {
+        let size = Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1)
+        guard size == expectedBytes else {
+            try? FileManager.default.removeItem(at: file)
+            throw ManagerError.incompleteDownload(expected: expectedBytes, actual: size)
+        }
+        try validateGGUFHeader(file)
+    }
+
+    static func validateGGUFHeader(_ file: URL) throws {
+        let handle = try FileHandle(forReadingFrom: file)
+        defer { try? handle.close() }
+        let magic = try handle.read(upToCount: 4) ?? Data()
+        guard magic == Data("GGUF".utf8) else {
+            try? FileManager.default.removeItem(at: file)
+            throw ManagerError.notGGUF
+        }
+    }
+
+    /// Whether a model's files are complete on disk. GGUF entries need their single file; MLX folders need validation.
+    private static func isInstalledOnDisk(_ model: ModelDefinition, _ folder: URL) -> Bool {
+        if model.sourceFormat == "GGUF" {
+            guard let file = model.ggufFileName else { return false }
+            return FileManager.default.fileExists(atPath: folder.appendingPathComponent(file).path)
+        }
+        return (try? validate(folder: folder)) != nil
     }
 
     // MARK: - Import
 
-    /// Imports an MLX folder or a single-file GGUF model folder chosen with the document picker.
+    /// Imports an MLX-format model folder chosen with the document picker.
     func importFolder(_ source: URL) throws -> ModelDefinition {
         let accessed = source.startAccessingSecurityScopedResource()
         defer { if accessed { source.stopAccessingSecurityScopedResource() } }
@@ -201,8 +286,7 @@ final class ModelManager: ObservableObject {
             summary: "Imported from local files (\(type)).",
             modelType: type,
             isBuiltIn: false,
-            supportsVision: ModelDefinition.visionModelTypes.contains(type) && Self.hasVisionConfig(folder: destination),
-            sourceFormat: type == "gguf" ? "GGUF" : "MLX")
+            supportsVision: ModelDefinition.visionModelTypes.contains(type) && Self.hasVisionConfig(folder: destination))
         models.append(definition)
         saveCustomModels()
         states[id] = .installed
@@ -232,14 +316,25 @@ final class ModelManager: ObservableObject {
 
     // MARK: - Validation
 
-    /// Checks that a folder holds one supported GGUF file or a supported MLX model.
-    /// Returns "gguf" for llama.cpp models, otherwise the config's model_type.
-    // MARK: - Validation
+    /// Checks that a folder holds a loadable MLX model. Returns the config's model_type.
+    static func validate(folder: URL) throws -> String {
+        let fm = FileManager.default
+        let names = (try? fm.contentsOfDirectory(atPath: folder.path)) ?? []
+        if names.contains(where: { $0.lowercased().hasSuffix(".gguf") }) {
+            throw ManagerError.ggufNotSupported
+        }
+        let hasWeights = names.contains { $0.hasSuffix(".safetensors") }
+        let hasConfig = names.contains("config.json")
+        let hasTokenizer = names.contains("tokenizer.json") || names.contains("tokenizer_config.json") || names.contains("tokenizer.model")
+        guard hasWeights, hasConfig, hasTokenizer else { throw ManagerError.missingFiles }
 
-    /// Folder validation lives in ModelValidation.swift so the logic-test bundle can
-    /// compile it without the app target. Kept here as a thin wrapper for call sites.
-    nonisolated static func validate(folder: URL) throws -> String {
-        try ModelFolderValidator.validate(folder: folder)
+        let data = try Data(contentsOf: folder.appendingPathComponent("config.json"))
+        let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        let type = (object?["model_type"] as? String) ?? "unknown"
+        guard ModelDefinition.supportedModelTypes.contains(type) else {
+            throw ManagerError.unsupportedArchitecture(type)
+        }
+        return type
     }
 
     /// True when config.json declares a vision encoder, so the model must run on the vision backend.
@@ -253,7 +348,7 @@ final class ModelManager: ObservableObject {
 
     private func refreshInstalled() {
         installedIDs = Set(models.filter { model in
-            (try? Self.validate(folder: directory(for: model))) != nil
+            Self.isInstalledOnDisk(model, directory(for: model))
         }.map(\.id))
         for id in installedIDs { states[id] = .installed }
         for (id, state) in states where state == .installed && !installedIDs.contains(id) {

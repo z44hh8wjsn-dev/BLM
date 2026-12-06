@@ -1,0 +1,74 @@
+name: Build llama.cpp XCFramework (iOS)
+
+# Builds the iOS device and simulator slices of llama.cpp from one pinned commit.
+# The artifact is what the app needs before GGUF inference can be linked.
+# Runs only on demand, because the build is long and does not change often.
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: llama-xcframework
+  cancel-in-progress: false
+
+env:
+  LLAMA_CPP_REPO: ggml-org/llama.cpp
+  # Pinned commit. Changing it means re-checking the C API in include/llama.h.
+  LLAMA_CPP_COMMIT: 2ed8d0971bdc7b488dd58d21fd6ce1a0dc2b5737
+
+jobs:
+  build:
+    name: Build llama.xcframework
+    runs-on: macos-26
+    timeout-minutes: 120
+
+    steps:
+      - name: Select latest stable Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk iphonesimulator --show-sdk-version
+
+      - name: Install build tools
+        run: brew install cmake
+
+      - name: Check out llama.cpp at the pinned commit
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.LLAMA_CPP_REPO }}
+          ref: ${{ env.LLAMA_CPP_COMMIT }}
+          path: llama.cpp
+          fetch-depth: 1
+
+      - name: Build iOS device and simulator slices
+        working-directory: llama.cpp
+        run: ./build-xcframework.sh ios-device ios-sim
+
+      - name: Confirm the XCFramework exists
+        working-directory: llama.cpp
+        run: |
+          test -d build-apple/llama.xcframework
+          ls -la build-apple/llama.xcframework
+          plutil -p build-apple/llama.xcframework/Info.plist
+
+      - name: Package the XCFramework
+        working-directory: llama.cpp/build-apple
+        run: zip -qr "$GITHUB_WORKSPACE/llama.xcframework.zip" llama.xcframework
+
+      - name: Print checksum for binaryTarget
+        run: |
+          shasum -a 256 llama.xcframework.zip | tee llama.xcframework.zip.sha256
+
+      - name: Upload XCFramework artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: llama-xcframework-ios
+          path: |
+            llama.xcframework.zip
+            llama.xcframework.zip.sha256
+          retention-days: 30

@@ -10,6 +10,8 @@ struct AttachedDocument: Codable, Hashable, Sendable {
     var note: String? = nil
     /// File name inside AppPaths.attachments for images the vision backend can receive.
     var imageFileName: String? = nil
+    /// Labels from the on-device image classifier, shown on the chip and passed to the model.
+    var imageLabels: [String]? = nil
 }
 
 struct ChatMessageRecord: Identifiable, Codable, Hashable, Sendable {
@@ -22,6 +24,15 @@ struct ChatMessageRecord: Identifiable, Codable, Hashable, Sendable {
     var createdAt = Date()
     var wasInterrupted = false
     var errorText: String?
+
+    /// Convenience init so call sites do not need the storage-only fields.
+    /// (The memberwise init is suppressed by this explicit init.)
+    init(role: Role, text: String, attachments: [AttachedDocument] = [], errorText: String? = nil) {
+        self.role = role
+        self.text = text
+        self.attachments = attachments
+        self.errorText = errorText
+    }
 }
 
 struct Conversation: Identifiable, Codable, Hashable, Sendable {

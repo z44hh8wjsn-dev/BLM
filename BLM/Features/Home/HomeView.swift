@@ -12,43 +12,25 @@ struct HomeView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 header
-                betaNotice
                 newConversationButton
-                HStack(alignment: .top, spacing: 18) {
-                    VStack(spacing: 18) {
-                        recentConversations
-                        quickTools
+                betaNotice
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .top, spacing: 18) {
+                        leftColumn
+                            .frame(maxWidth: .infinity)
+                        rightColumn
+                            .frame(width: 330)
                     }
                     VStack(spacing: 18) {
-                        modelCard
-                        voiceShortcut
-                        deviceCard
+                        leftColumn
+                        rightColumn
                     }
-                    .frame(width: 330)
                 }
             }
             .padding(28)
         }
         .background(Color.clear)
         .onAppear { device = DeviceProfile.current() }
-    }
-
-    private var header: some View {
-        HStack(alignment: .center, spacing: 18) {
-            AssistantOrb(mode: generation.isGenerating ? .working : .idle, size: 88, accent: settings.accent.color)
-                .frame(width: 130, height: 130)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(greeting)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.5))
-                Text("How can BLM help today?")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
-                Text("Your models run on this iPad. Conversations stay on this iPad too.")
-                    .font(.system(size: 13))
-                    .foregroundStyle(.white.opacity(0.48))
-            }
-            Spacer()
-        }
     }
 
     private var betaNotice: some View {
@@ -90,6 +72,40 @@ struct HomeView: View {
                 .strokeBorder(.white.opacity(0.12), lineWidth: 1)
         }
     }
+
+    private var leftColumn: some View {
+        VStack(spacing: 18) {
+                        recentConversations
+                        quickTools
+        }
+    }
+
+    private var rightColumn: some View {
+        VStack(spacing: 18) {
+                        modelCard
+                        voiceShortcut
+                        deviceCard
+                    }
+    }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 18) {
+            AssistantOrb(mode: generation.isGenerating ? .working : .idle, size: 88, accent: settings.accent.color)
+                .frame(width: 130, height: 130)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(greeting)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.5))
+                Text("How can BLM help today?")
+                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                Text("Your models run on this iPad. Conversations stay on this iPad too.")
+                    .font(.system(size: 13))
+                    .foregroundStyle(.white.opacity(0.48))
+            }
+            Spacer()
+        }
+    }
+
     private var greeting: String {
         let hour = Calendar.current.component(.hour, from: Date())
         switch hour {

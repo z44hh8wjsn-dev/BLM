@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppSection: String, CaseIterable, Identifiable {
-    case home, chat, models, library, tools, voice, settings
+    case home, chat, agent, agentChat, booster, models, library, tools, voice, settings
 
     var id: String { rawValue }
 
@@ -14,6 +14,9 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .tools: return "AI Tools"
         case .voice: return "Voice"
         case .settings: return "Settings"
+        case .agent: return "Agent"
+        case .booster: return "AI Booster"
+        case .agentChat: return "Agent Chat"
         }
     }
 
@@ -26,6 +29,9 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .tools: return "wand.and.stars"
         case .voice: return "waveform"
         case .settings: return "slider.horizontal.3"
+        case .agent: return "person.2"
+        case .booster: return "speedometer"
+        case .agentChat: return "person.3.fill"
         }
     }
 }

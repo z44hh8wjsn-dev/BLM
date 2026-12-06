@@ -7,33 +7,55 @@ struct BLMApp: App {
     @StateObject private var router: AppRouter
     @StateObject private var store: ConversationStore
     @StateObject private var models: ModelManager
+    @StateObject private var booster: AIBooster
     @StateObject private var generation: GenerationService
+    @StateObject private var agentChats: AgentChatStore
+    @StateObject private var orchestrator: AgentOrchestrator
     @StateObject private var speech = SpeechService()
+    @StateObject private var agent = AgentSettings()
+    @StateObject private var onboarding = OnboardingState()
 
     init() {
         let settings = AppSettings()
         let engine = InferenceEngine()
         let store = ConversationStore()
         let models = ModelManager()
+        let booster = AIBooster()
+        let generation = GenerationService(store: store, models: models, settings: settings,
+                                           engine: engine, booster: booster)
+        let agentChats = AgentChatStore()
+        let orchestrator = AgentOrchestrator(engine: engine, models: models, booster: booster,
+                                             chats: agentChats, generation: generation)
         _settings = StateObject(wrappedValue: settings)
         _router = StateObject(wrappedValue: AppRouter())
         _store = StateObject(wrappedValue: store)
         _models = StateObject(wrappedValue: models)
-        _generation = StateObject(wrappedValue: GenerationService(
-            store: store, models: models, settings: settings, engine: engine))
+        _booster = StateObject(wrappedValue: booster)
+        _generation = StateObject(wrappedValue: generation)
+        _agentChats = StateObject(wrappedValue: agentChats)
+        _orchestrator = StateObject(wrappedValue: orchestrator)
     }
 
     var body: some Scene {
         WindowGroup {
             AutoScreenFitter {
-                RootView()
+                if onboarding.isComplete {
+                    RootView()
+                } else {
+                    DeviceSetupView()
+                }
             }
                 .environmentObject(settings)
                 .environmentObject(router)
                 .environmentObject(store)
                 .environmentObject(models)
+                .environmentObject(booster)
                 .environmentObject(generation)
+                .environmentObject(agentChats)
+                .environmentObject(orchestrator)
                 .environmentObject(speech)
+                .environmentObject(agent)
+                .environmentObject(onboarding)
                 .preferredColorScheme(settings.appearance.colorScheme)
                 .tint(settings.accent.color)
                 .onAppear { models.localOnlyMode = settings.localOnly }

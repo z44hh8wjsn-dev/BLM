@@ -4,6 +4,7 @@ struct SettingsView: View {
     @EnvironmentObject private var settings: AppSettings
     @EnvironmentObject private var models: ModelManager
     @EnvironmentObject private var store: ConversationStore
+    @EnvironmentObject private var onboarding: OnboardingState
 
     @State private var confirmClearChats = false
     @State private var confirmDeleteModels = false
@@ -12,6 +13,11 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section("Setup") {
+                    Button("Show device setup again") {
+                        onboarding.reset()
+                    }
+                }
                 Section("Appearance") {
                     Picker("Mode", selection: $settings.appearance) {
                         ForEach(AppSettings.Appearance.allCases) { Text($0.label).tag($0) }

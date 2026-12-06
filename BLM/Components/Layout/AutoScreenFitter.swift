@@ -1,21 +1,15 @@
 import SwiftUI
 
-/// Keeps the app's root view inside the actual scene bounds.
-/// It deliberately does not scale a fixed design canvas: SwiftUI's adaptive
-/// layout can now respond to rotation, Stage Manager, Split View and resizing.
+/// Gives the app the full window, in any orientation and on any iPhone or iPad size.
+///
+/// Earlier versions shrank the whole interface to fit a fixed iPad design size. That made iPhone layouts
+/// unreadable, so scaling is removed. Each screen now lays itself out from the space it is given, with
+/// safe areas and the keyboard handled by SwiftUI.
 struct AutoScreenFitter<Content: View>: View {
     @ViewBuilder var content: Content
 
-    static func sceneSize(for availableSize: CGSize) -> CGSize {
-        CGSize(width: max(1, availableSize.width), height: max(1, availableSize.height))
-    }
-
     var body: some View {
-        GeometryReader { proxy in
-            let size = Self.sceneSize(for: proxy.size)
-            content
-                .frame(width: size.width, height: size.height, alignment: .topLeading)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

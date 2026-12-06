@@ -17,10 +17,14 @@ struct ModelDefinition: Identifiable, Hashable, Codable, Sendable {
     var modelType: String
     var isBuiltIn: Bool
     var supportsVision: Bool = false
-    /// "MLX" when nil. GGUF models are executed by the bundled llama.cpp backend.
+    /// "MLX" when nil. "GGUF" entries are listed but cannot run until a llama.cpp backend is bundled.
     var sourceFormat: String? = nil
-    /// Exact single-file GGUF artifact selected from the Hugging Face repository.
-    var artifactFilename: String? = nil
+    /// Hugging Face pipeline tag for search results, such as "text-generation".
+    var pipelineTag: String? = nil
+    /// True when the Hub requires accepting a license before download.
+    var gated: Bool? = nil
+    /// The GGUF file this entry installs. Nil for MLX entries.
+    var ggufFileName: String? = nil
 
     enum RuntimeStatus: Equatable {
         case ready
@@ -31,8 +35,10 @@ struct ModelDefinition: Identifiable, Hashable, Codable, Sendable {
     /// Whether this build can run the model. Search results cannot be checked until their files exist.
     var runtimeStatus: RuntimeStatus {
         if sourceFormat == "GGUF" {
-            if repo == nil || artifactFilename != nil { return .ready }
-            return .unsupported("This Hugging Face repository has no supported single-file GGUF artifact.")
+            return GGUFRuntime.isInferenceAvailable ? .checkAfterDownload : .unsupported(GGUFRuntime.unavailableReason)
+        }
+        if sourceFormat == "Other" {
+            return .unsupported("This model is not MLX or GGUF, so this app cannot run it.")
         }
         if modelType.isEmpty { return .checkAfterDownload }
         if ModelDefinition.supportedModelTypes.contains(modelType) { return .ready }
