@@ -24,7 +24,7 @@ extension View {
 
     /// Shape-based version for circular controls, capsules and the sidebar surface.
     @ViewBuilder
-    func liquidGlass<S: Shape>(in shape: S, interactive: Bool = false) -> some View {
+    func liquidGlass<S: InsettableShape>(in shape: S, interactive: Bool = false) -> some View {
         if #available(iOS 26.0, *) {
             self
                 .glassEffect(interactive ? .regular.interactive() : .regular, in: shape)

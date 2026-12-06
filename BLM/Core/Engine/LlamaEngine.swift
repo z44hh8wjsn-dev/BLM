@@ -384,7 +384,7 @@ actor LlamaEngine {
         return buffer.prefix(Int(max(written, 0))).map { UInt8(bitPattern: $0) }
     }
 
-    private func makeSampler(_ settings: Settings) throws -> OpaquePointer {
+    private func makeSampler(_ settings: Settings) throws -> UnsafeMutablePointer<llama_sampler> {
         guard let chain = llama_sampler_chain_init(llama_sampler_chain_default_params()) else {
             throw Failure.samplerFailed
         }
