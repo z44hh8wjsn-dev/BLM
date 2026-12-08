@@ -87,6 +87,7 @@ struct FirstRunWalkthroughView: View {
                     .blendMode(.screen)
                     .padding(.top, 4)
                     .accessibilityHidden(true)
+                    .softAppear(delay: 0.04, distance: 14, scale: 0.975)
 
                 VStack(spacing: 8) {
                     Text(page.eyebrow.uppercased())
@@ -107,6 +108,7 @@ struct FirstRunWalkthroughView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.horizontal, 12)
+                .softAppear(delay: 0.08, distance: 10, scale: 0.99)
 
                 VStack(alignment: .leading, spacing: 12) {
                     ForEach(page.tips) { tip in
