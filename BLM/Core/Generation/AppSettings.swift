@@ -40,6 +40,14 @@ final class AppSettings: ObservableObject {
     @Published var systemInstructions: String { didSet { defaults.set(systemInstructions, forKey: "systemInstructions.v2") } }
     @Published var contextBudget: Int { didSet { defaults.set(contextBudget, forKey: "contextBudget") } }
     @Published var localOnly: Bool { didSet { defaults.set(localOnly, forKey: "localOnly") } }
+    @Published var aiAppControlEnabled: Bool { didSet { defaults.set(aiAppControlEnabled, forKey: "blm.aiAppControlEnabled") } }
+    @Published var autoOffloadModels: Bool { didSet { defaults.set(autoOffloadModels, forKey: "blm.autoOffloadModels") } }
+    @Published var keepScreenAwakeDuringAIWork: Bool {
+        didSet {
+            defaults.set(keepScreenAwakeDuringAIWork, forKey: "blm.keepScreenAwakeDuringAIWork")
+            ActivityIdleTimer.shared.setEnabled(keepScreenAwakeDuringAIWork)
+        }
+    }
 
     init() {
         appearance = Appearance(rawValue: defaults.string(forKey: "appearance") ?? "") ?? .dark
@@ -51,5 +59,9 @@ final class AppSettings: ObservableObject {
             ?? "You are {model}, a helpful, concise assistant running privately on this iPad. Do not claim to be a person, an organization, or a real individual."
         contextBudget = defaults.object(forKey: "contextBudget") as? Int ?? 6000
         localOnly = defaults.bool(forKey: "localOnly")
+        aiAppControlEnabled = defaults.object(forKey: "blm.aiAppControlEnabled") as? Bool ?? true
+        autoOffloadModels = defaults.object(forKey: "blm.autoOffloadModels") as? Bool ?? true
+        keepScreenAwakeDuringAIWork = defaults.object(forKey: "blm.keepScreenAwakeDuringAIWork") as? Bool ?? true
+        ActivityIdleTimer.shared.setEnabled(keepScreenAwakeDuringAIWork)
     }
 }
