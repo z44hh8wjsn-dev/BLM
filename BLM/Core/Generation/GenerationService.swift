@@ -1,5 +1,6 @@
 import Foundation
 import MLXLMCommon
+import UIKit
 
 /// Runs one generation at a time. Streams tokens into the active conversation, supports stop and
 /// regenerate, and keeps partial replies if generation is interrupted.
@@ -16,7 +17,9 @@ final class GenerationService: ObservableObject {
     @Published private(set) var activeConversationID: UUID?
     @Published private(set) var isThinking = false
     /// Published so views refresh when a reply starts or ends. A computed property would not notify them.
-    @Published private(set) var isGenerating = false
+    @Published private(set) var isGenerating = false {
+        didSet { UIApplication.shared.isIdleTimerDisabled = isGenerating }
+    }
     /// MLX's active memory in bytes, read after the last reply. Shown on the AI Booster dashboard.
     @Published private(set) var lastMLXActiveBytes = 0
 
@@ -274,6 +277,10 @@ final class GenerationService: ObservableObject {
                 let interrupted = Task.isCancelled
                 write(raw, placeholderID: placeholderID, in: conversationID, persist: true, interrupted: interrupted)
                 status = .idle
+                let memoryDecision = booster.decision(modelGB: model.downloadSizeGB, mlxActiveBytes: 0)
+                if memoryDecision.mode.unloadsAfterReply {
+                    await llamaEngine.unload()
+                }
                 if !interrupted { Haptics.success() }
                 return
             }
