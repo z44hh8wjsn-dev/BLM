@@ -389,9 +389,10 @@ enum DocumentExtractor {
             throw Failure.tooLarge(name)
         }
         var data = Data()
+        let entryBudget = remainingBudget
         do {
             try archive.extract(entry, consumer: { chunk in
-                guard data.count + chunk.count <= remainingBudget else {
+                guard data.count + chunk.count <= entryBudget else {
                     throw Failure.tooLarge(name)
                 }
                 data.append(chunk)

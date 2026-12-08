@@ -24,3 +24,14 @@ The automatic screen audit uses the iPadOS Vision framework for OCR and image cl
 
 - The iOS build and XCTest status must be read from the GitHub Actions run for the latest `main` commit.
 - A successful simulator/build pipeline does not replace interaction testing on the target iPad.
+
+
+## BLM 2.0.0 preview update
+
+- MetricKit crash diagnostics are collected when iPadOS delivers them; BLM also flags an unclean previous app session. Force-quits and memory-pressure termination may not be distinguishable from an app crash.
+- The Report Bugs screen now uses a responsive, edge-to-edge diagnostics workspace designed for iPad landscape and compact windows.
+- AI app control is restricted to BLM navigation, installed-model selection, and selected non-destructive settings.
+- The app can keep the display awake during AI tasks and automatically unload models after each reply. The selected model is loaded again on the next request.
+- Compatible vision models receive the actual attached image. Updated visual instructions ask for scene-level and interface-level analysis rather than relying on OCR or object labels alone.
+- DOCX, XLSX and PPTX text can be extracted locally. Legacy Office formats, some embedded media, complex formatting and arbitrary binary formats remain unsupported.
+- The guided walkthrough uses staggered entrances, a moving glass highlight and slow ambient lighting, while respecting Reduce Motion.

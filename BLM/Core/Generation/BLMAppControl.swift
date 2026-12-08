@@ -81,7 +81,7 @@ enum BLMAppControl {
         case "navigate":
             guard let destination = payload.destination,
                   let section = AppSection(rawValue: destination),
-                  [.home, .chat, .models, .library, .tools, .voice, .agent, .agentChat, .booster, .settings].contains(section)
+                  [.home, .chat, .models, .library, .tools, .voice, .agent, .booster, .settings].contains(section)
             else { return }
             router.select(section)
         case "new_chat":
