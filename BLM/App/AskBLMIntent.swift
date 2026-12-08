@@ -8,6 +8,10 @@ struct AskBLMIntent: AppIntent {
     @Parameter(title: "Message", description: "The question or instruction for your selected local model.")
     var message: String
 
+    static var parameterSummary: some ParameterSummary {
+        Summary("Ask BLM about \(\.$message)")
+    }
+
     func perform() async throws -> some IntentResult {
         let cleaned = message.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty else { throw AskBLMIntentError.emptyMessage }
@@ -26,8 +30,8 @@ struct BLMShortcuts: AppShortcutsProvider {
         AppShortcut(
             intent: AskBLMIntent(),
             phrases: [
-                "Ask \(\.$message) with \(.applicationName)",
-                "Send \(\.$message) to \(.applicationName)"
+                "Ask a question with \(.applicationName)",
+                "Send a message to \(.applicationName)"
             ],
             shortTitle: "Ask BLM",
             systemImageName: "sparkles"
