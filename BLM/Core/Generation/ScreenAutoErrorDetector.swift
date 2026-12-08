@@ -23,7 +23,10 @@ final class ScreenAutoErrorDetector: ObservableObject {
         lastInspection = Date()
         defer { isInspecting = false }
 
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+        let rendererFormat = UIGraphicsImageRendererFormat()
+        rendererFormat.scale = 1
+        rendererFormat.opaque = true
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: rendererFormat).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
         }
         guard let cgImage = image.cgImage else { return nil }

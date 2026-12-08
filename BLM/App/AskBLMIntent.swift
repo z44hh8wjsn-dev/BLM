@@ -25,7 +25,10 @@ struct BLMShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: AskBLMIntent(),
-            phrases: ["Ask BLM", "Send a message to BLM", "Ask BLM to \(\.$message)"],
+            phrases: [
+                "Ask \(\.$message) with \(.applicationName)",
+                "Send \(\.$message) to \(.applicationName)"
+            ],
             shortTitle: "Ask BLM",
             systemImageName: "sparkles"
         )
