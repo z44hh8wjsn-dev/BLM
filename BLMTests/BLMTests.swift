@@ -118,6 +118,22 @@ final class ModelValidationTests: XCTestCase {
     }
 }
 
+final class ScreenErrorHeuristicsTests: XCTestCase {
+    func testFindsSpecificVisibleLoadingError() {
+        let match = ScreenErrorHeuristics.match(in: ["BLM", "Something went wrong", "Try again"])
+        XCTAssertEqual(match?.title, "A loading or runtime error may be visible")
+        XCTAssertTrue(match?.evidence.first?.localizedCaseInsensitiveContains("something went wrong") == true)
+    }
+
+    func testIgnoresGenericDiscussionOfErrors() {
+        XCTAssertNil(ScreenErrorHeuristics.match(in: ["Here are three common errors to avoid", "This guide explains debugging"]))
+    }
+
+    func testFindsPermissionFailure() {
+        XCTAssertEqual(ScreenErrorHeuristics.match(in: ["Permission denied"])?.title, "A permission error may be visible")
+    }
+}
+
 final class AutoErrorDetectorTests: XCTestCase {
     func testDiagnosesMemoryPressure() {
         let result = AutoErrorDetector.diagnose("Metal buffer allocation failed: out of memory")

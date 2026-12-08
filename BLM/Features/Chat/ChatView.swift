@@ -64,8 +64,6 @@ struct ChatView: View {
         .onChange(of: generation.isGenerating) { _, running in
             if !running { analyzingImage = false }
         }
-        .onAppear { loadPendingShortcutMessage() }
-        .onChange(of: router.pendingShortcutMessage) { _, _ in loadPendingShortcutMessage() }
         .sheet(isPresented: $showModelPicker) {
             ModelPickerSheet().environmentObject(models)
                 .presentationDetents([.medium, .large])
@@ -419,12 +417,6 @@ struct ChatView: View {
                 showAttachMenu = false
                 showImporter = true
             }
-            attachTile("Web search", "globe") {
-                showAttachMenu = false
-                let current = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                draft = current.isEmpty ? "/web " : "/web " + current
-                composerFocused = true
-            }
         }
         .padding(.horizontal, 22).padding(.vertical, 18)
         .liquidGlass(cornerRadius: 26)
@@ -491,13 +483,6 @@ struct ChatView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableButtonStyle())
-    }
-
-    private func loadPendingShortcutMessage() {
-        guard let message = router.pendingShortcutMessage else { return }
-        router.pendingShortcutMessage = nil
-        draft = message
-        composerFocused = true
     }
 
     /// Loads a photo from the Photos picker into a temporary file, then runs the same extraction as Files.
