@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Runs an Agent Chat turn. The Leader plans, Builders run in sequence on their own models, the Leader reviews,
 /// and the final answer is saved with the activity that produced it. Every step is a real model call.
@@ -9,7 +10,9 @@ final class AgentOrchestrator: ObservableObject {
     static let maxParallelModels = 1
     private static let builderTokenLimit = 800
 
-    @Published private(set) var isRunning = false
+    @Published private(set) var isRunning = false {
+        didSet { UIApplication.shared.isIdleTimerDisabled = isRunning }
+    }
     @Published private(set) var activity: [AgentActivity] = []
     @Published private(set) var notice: String?
 
