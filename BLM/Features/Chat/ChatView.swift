@@ -314,6 +314,8 @@ struct ChatView: View {
                         .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(.white.opacity(0.75))
                         .frame(width: 40, height: 40)
+                        .frame(minWidth: 64, minHeight: 64)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(PressableButtonStyle())
 
