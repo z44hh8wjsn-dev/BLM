@@ -96,7 +96,7 @@ struct SettingsView: View {
 
                 Section {
                     Text("Replies are generated on this iPad with the model you select. Conversations are stored in this app’s private storage and are not uploaded.")
-                    Text("Network use: downloading a model contacts huggingface.co. Voice recognition uses Apple’s speech service only when on-device recognition is unavailable for your language.")
+                    Text("Network use: model downloads contact huggingface.co. Web search sends the search phrase to DuckDuckGo when you use /web (and is blocked in Local-only mode). Voice recognition uses Apple’s speech service only when on-device recognition is unavailable for your language.")
                         .font(.system(size: 12))
                     Button("Clear all conversations", role: .destructive) { confirmClearChats = true }
                 } header: {
