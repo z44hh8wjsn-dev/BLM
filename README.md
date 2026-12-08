@@ -117,6 +117,6 @@ See [Documentation/CI-AND-ARCHITECTURE-GUARDRAILS.md](Documentation/CI-AND-ARCHI
 
 ## 2.0.0 preview
 
-This update adds MetricKit crash diagnostics, a full-canvas iPad diagnostics page, local extraction of DOCX/XLSX/PPTX text, stronger multimodal image-analysis instructions, bounded in-app AI controls, automatic model offload/reload, and a screen-awake option while AI tasks run.
+This update adds MetricKit crash diagnostics, a full-canvas iPad diagnostics page, local extraction of DOCX/XLSX/PPTX text, a text-only fallback for unknown extensions, stronger multimodal image-analysis instructions, bounded in-app AI controls, automatic model offload/reload, and a screen-awake option while AI tasks run.
 
 The Office reader extracts document text only; it does not reconstruct complex layout, embedded media, formulas, charts or animations. Unsupported binary files still need to be converted to a supported format.

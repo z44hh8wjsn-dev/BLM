@@ -8,9 +8,13 @@ final class CrashMetricSubscriber: NSObject, MXMetricManagerSubscriber {
     static let shared = CrashMetricSubscriber()
     static let reportKey = "blm.metricKit.latestCrashReport"
 
+    private var isRegistered = false
+
     private override init() { super.init() }
 
     func start() {
+        guard !isRegistered else { return }
+        isRegistered = true
         MXMetricManager.shared.add(self)
     }
 

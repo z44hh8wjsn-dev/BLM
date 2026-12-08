@@ -192,6 +192,7 @@ final class GenerationService: ObservableObject {
 
     /// Releases any model retained between sequential Agent Mode steps.
     func releaseAgentModel() async {
+        guard settings.autoOffloadModels else { return }
         await engine.unload()
         await llamaEngine.unload()
     }

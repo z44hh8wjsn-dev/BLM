@@ -37,7 +37,7 @@ enum BLMAppControl {
         <blm-action>{"action":"set_reply_length","number":1024}</blm-action>
         <blm-action>{"action":"set_context_budget","number":6000}</blm-action>
 
-        Allowed destinations: home, chat, models, library, tools, voice, agent, agentChat, booster, settings.
+        Allowed destinations: home, chat, models, library, tools, voice, agent, booster, settings.
         Exact runnable installed model IDs:
         \(modelLines.isEmpty ? "No runnable installed models." : modelLines)
 

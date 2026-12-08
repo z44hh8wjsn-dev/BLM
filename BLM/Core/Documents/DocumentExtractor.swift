@@ -33,7 +33,7 @@ enum DocumentExtractor {
 
     /// File types offered by the Files picker. Unsupported ones are listed so the user gets a clear reason.
     static var importTypes: [UTType] {
-        var types: [UTType] = [.pdf, .plainText, .rtf, .html, .commaSeparatedText, .json, .xml, .image, .audio]
+        var types: [UTType] = [.item, .pdf, .plainText, .rtf, .html, .commaSeparatedText, .json, .xml, .image, .audio]
         let extensions = textExtensions.union(imageExtensions).union(audioExtensions)
             .union(officeExtensions).union(richExtensions).union(unsupportedExtensions).sorted()
         for ext in extensions {
@@ -116,7 +116,7 @@ enum DocumentExtractor {
         } else if unsupportedExtensions.contains(ext) {
             throw Failure.unsupported(name, unsupportedReason(for: ext))
         } else {
-            throw Failure.unsupported(name, "BLM does not handle .\(ext) files yet.")
+            result = try extractUnknownText(url, name: name, ext: ext)
         }
 
         let cleaned = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -160,6 +160,51 @@ enum DocumentExtractor {
         default:
             return "Legacy .ppt files are not supported. Save the presentation as .pptx or PDF, then attach it."
         }
+    }
+
+    /// Best-effort fallback for unrecognised extensions. It accepts only files that
+    /// look like ordinary text; binary data is rejected rather than fed to the model as
+    /// corrupted text or described as successfully decoded.
+    private static func extractUnknownText(_ url: URL, name: String, ext: String) throws -> Extraction {
+        let data = try Data(contentsOf: url, options: .mappedIfSafe)
+        guard let text = decodeUnknownText(data), !text.isEmpty else {
+            throw Failure.unsupported(
+                name,
+                "This extension has no dedicated BLM parser and the contents do not look like readable text. Convert it to PDF, DOCX, XLSX, PPTX, CSV, or a supported media format."
+            )
+        }
+        return Extraction(
+            kind: "Text",
+            text: text,
+            note: "The .\(ext.isEmpty ? "unknown" : ext) extension has no dedicated parser. BLM recognised the file contents as plain text; it did not execute the file or interpret a proprietary binary format."
+        )
+    }
+
+    /// Strict-enough text detection for unknown extensions, exposed internally for unit tests.
+    static func decodeUnknownText(_ data: Data) -> String? {
+        guard !data.isEmpty else { return nil }
+        let decoded: String?
+        if data.starts(with: [0xFF, 0xFE]) {
+            decoded = String(data: Data(data.dropFirst(2)), encoding: .utf16LittleEndian)
+        } else if data.starts(with: [0xFE, 0xFF]) {
+            decoded = String(data: Data(data.dropFirst(2)), encoding: .utf16BigEndian)
+        } else if data.starts(with: [0xEF, 0xBB, 0xBF]) {
+            decoded = String(data: Data(data.dropFirst(3)), encoding: .utf8)
+        } else {
+            decoded = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+        }
+        guard let text = decoded?.trimmingCharacters(
+            in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
+        ), !text.isEmpty else { return nil }
+
+        let scalars = Array(text.unicodeScalars)
+        let controlCount = scalars.filter {
+            CharacterSet.controlCharacters.contains($0) &&
+            !CharacterSet.whitespacesAndNewlines.contains($0)
+        }.count
+        let ratio = Double(controlCount) / Double(max(1, scalars.count))
+        guard ratio <= 0.015 else { return nil }
+        return text
     }
 
     private static func extractPDF(_ url: URL, name: String,
