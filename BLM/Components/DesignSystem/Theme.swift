@@ -12,6 +12,13 @@ enum Palette {
 }
 
 extension View {
+    /// Always-on Auto Aim: enlarge button hit regions invisibly, without changing their artwork.
+    func autoAimTarget(minimumSize: CGFloat = 56) -> some View {
+        self
+            .frame(minWidth: minimumSize, minHeight: minimumSize)
+            .contentShape(Rectangle())
+    }
+
     /// Uses Apple's native Liquid Glass on iOS 26 and later. Older systems receive a
     /// restrained material fallback, with no dependency on APIs newer than iOS 17.
     @ViewBuilder
@@ -74,16 +81,16 @@ extension View {
     @ViewBuilder
     func adaptiveGlassButtonStyle() -> some View {
         if #available(iOS 26.0, *) {
-            self.buttonStyle(.glass)
+            self.buttonStyle(.glass).autoAimTarget()
         } else {
-            self.buttonStyle(SystemFallbackGlassButtonStyle())
+            self.buttonStyle(SystemFallbackGlassButtonStyle()).autoAimTarget()
         }
     }
 
     @ViewBuilder
     func adaptiveProminentGlassButtonStyle() -> some View {
         if #available(iOS 26.0, *) {
-            self.buttonStyle(.glassProminent)
+            self.buttonStyle(.glassProminent).autoAimTarget()
         } else {
             self.buttonStyle(SystemFallbackGlassButtonStyle())
         }
