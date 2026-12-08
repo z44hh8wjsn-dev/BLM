@@ -9,12 +9,7 @@ struct AutoScreenFitter<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
-        ZStack {
-            Color.black.ignoresSafeArea()
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color.black.ignoresSafeArea())
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

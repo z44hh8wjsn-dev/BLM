@@ -8,8 +8,6 @@ struct RootView: View {
     @EnvironmentObject private var agent: AgentSettings
     @EnvironmentObject private var models: ModelManager
     @State private var dragOffset: CGFloat = 0
-    @Environment(\.scenePhase) private var scenePhase
-    @StateObject private var screenErrorDetector = ScreenAutoErrorDetector()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -24,7 +22,6 @@ struct RootView: View {
             )
             ZStack(alignment: .leading) {
                 AmbientBackground(accent: settings.accent.color)
-                    .ignoresSafeArea()
 
                 VStack(spacing: 0) {
                     topBar(compactHeight: compactHeight)
@@ -86,28 +83,6 @@ struct RootView: View {
         .transaction { transaction in
             if settings.reduceAnimations || reduceMotion { transaction.animation = nil }
         }
-        .onAppear {
-            router.consumeShortcutRequest()
-            auditCurrentScreen(router.section)
-        }
-        .onChange(of: router.section) { _, section in
-            auditCurrentScreen(section)
-        }
-        .onChange(of: scenePhase) { _, phase in
-            guard phase == .active else { return }
-            router.consumeShortcutRequest()
-            auditCurrentScreen(router.section)
-        }
-    }
-
-    private func auditCurrentScreen(_ section: AppSection) {
-        guard section != .reportBugs else { return }
-        Task {
-            try? await Task.sleep(for: .milliseconds(850))
-            guard router.section == section else { return }
-            guard let draft = await screenErrorDetector.inspectCurrentScreen(screenName: section.title) else { return }
-            router.openAutoBugReport(draft)
-        }
     }
 
     @ViewBuilder
@@ -124,7 +99,6 @@ struct RootView: View {
             case .agentChat: AgentChatView()
             case .booster: AIBoosterView()
             case .settings: SettingsView()
-            case .reportBugs: AutoBugReportView()
             }
         }
         .transition(BLMTransitions.screen)

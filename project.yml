@@ -72,7 +72,6 @@ targets:
       - path: BLMTests
       - path: BLM/Core/Generation/PromptBuilder.swift
       - path: BLM/Core/Generation/AutoErrorDetector.swift
-      - path: BLM/Core/Generation/ScreenErrorHeuristics.swift
       - path: BLM/Core/Storage/ConversationStore.swift
       - path: BLM/Core/Storage/AppPaths.swift
       - path: BLM/Core/Device/DeviceProfile.swift

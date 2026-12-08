@@ -1,29 +1,26 @@
-# BLM major update — implementation status
+# BLM update — implementation status
 
-This update adds a first version of automatic runtime-error diagnosis. When local inference fails, BLM now classifies common memory, network, model-compatibility, vision-projector, and permission errors and shows practical recovery steps in the failed assistant message. Unknown errors retain their original diagnostic text. The detector is dependency-free and covered by unit tests.
+## Included in this source update
 
-## Existing capabilities retained
+- **Auto Aim (always on):** the shared pressable button style now has an invisible minimum 48 pt hit target. A small touch miss around compact buttons such as the chat composer plus button can still activate the control. There is no disable switch. This corrects near-misses inside BLM; it does not inject taps outside the app.
+- **Automatic screen error reporting:** after navigation or app resume, BLM captures its own visible window in memory and runs Apple Vision's on-device OCR and image classification. Clear on-screen loading, connection, or permission error phrases open the in-app Report Bugs section with the screen name and recognized evidence prefilled. The screenshot is not saved or uploaded; the report is editable and is never submitted automatically.
+- **Background fit:** the app background now extends behind the safe areas while foreground content retains normal safe-area and keyboard behavior.
+- **Apple Shortcuts:** the Ask BLM App Intent accepts a message, opens BLM, and places it in a new chat composer for the selected local model.
+- **Web search:** use the chat + menu → Web search, or type `/web your search`. BLM retrieves DuckDuckGo result titles, links, and excerpts, then passes the excerpts to the selected on-device model for summarization. Search is blocked while Local-only mode is enabled. The search phrase is sent to DuckDuckGo.
+- Existing local document extraction, AI Booster memory/thermal controls, GGUF/MLX vision paths, and native Liquid Glass UI remain in place.
 
-- MLX text/vision and the existing GGUF runtime integration remain in place.
-- Existing local attachment extraction remains in place for the formats implemented by `DocumentExtractor` (PDF, text/code, CSV, HTML/RTF, supported images, and audio transcription).
-- Existing Voice mode continues to use Apple's speech recognition and AVSpeechSynthesizer, including its silence auto-pause setting.
-- Existing adaptive layout, onboarding, and native Liquid Glass code are retained.
+## Important vision-model packaging boundary
 
-## Not included / not claimed in this build
+The repository includes Vision-capable MLX/llama.cpp runtimes and Hugging Face catalogue entries, but **the actual vision-language model weight files are not embedded in the IPA**; those model weights are downloaded separately. This update's automatic screen monitor uses Apple's on-device Vision framework for OCR and image classification. The framework is supplied by iPadOS; it is not a generative VLM model bundled inside the IPA, and it does not perform open-ended visual reasoning. The screen monitor therefore detects clear visible error messages, not every possible visual/layout defect.
 
-- On-device diffusion image generation is not integrated. A compatible diffusion runtime and model packaging path must be selected and validated for the target iPad before BLM can claim local image generation.
-- Apple Shortcuts/App Intents integration is not included in this build.
-- General-purpose web search is not integrated in this build.
-- Downloadable Hugging Face neural voice models are not integrated; Voice remains on Apple's speech services.
-- The document reader does not extract every possible file format. Unsupported formats return a clear error instead of being silently treated as readable.
+## Still not included
 
-These items are deliberately not represented by placeholder controls or fake success states.
+- Local diffusion image generation inside ordinary chat. The repository has no compatible on-device diffusion runtime or packaged diffusion weights. A genuine implementation needs a validated runtime/model pair, not a placeholder.
+- Downloadable Hugging Face neural TTS voice models. The current app uses Apple's Speech and AVSpeechSynthesizer path but has no neural TTS inference runtime.
+- Universal extraction for every file format. Existing formats are extracted locally; Excel and PowerPoint still return an explicit unsupported-format message.
 
-## Validation performed
+## Validation
 
-- Swift parser check for the changed Swift sources and tests.
-- YAML parse check for `project.yml`.
-- Architecture scan: MLX imports remain restricted to the inference boundary files.
-- CI workflow file is unchanged.
-
-A full Xcode build and XCTest run still require Xcode on macOS and an iOS device/simulator environment.
+- Changes are committed on a feature branch for CI review.
+- Swift syntax, a full Xcode build, simulator tests, and physical iPad interaction still need to be checked before calling this production-ready.
+- The existing CI workflow file is unchanged.
