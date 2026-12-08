@@ -2,6 +2,16 @@ import XCTest
 
 /// Tests for the parts of the document pipeline that do not need a device, a model, or real files.
 final class DocumentPipelineTests: XCTestCase {
+    func testOfficeXMLTextDecoderFlattensParagraphsAndEntities() {
+        let xml = "<w:p><w:r><w:t>Hello &amp; welcome</w:t></w:r></w:p><w:p><w:r><w:t>Second line</w:t></w:r></w:p>"
+        XCTAssertEqual(DocumentExtractor.decodeOfficeXMLText(xml), "Hello & welcome\nSecond line")
+    }
+
+    func testOfficeImportExtensionsAreExplicit() {
+        XCTAssertEqual(DocumentExtractor.officeExtensions, ["docx", "xlsx", "pptx"])
+        XCTAssertEqual(DocumentExtractor.unsupportedExtensions, ["doc", "xls", "ppt"])
+    }
+
     func testCSVKeepsQuotedCommasAndEscapedQuotes() {
         let rows = DocumentExtractor.parseCSV("name,note\n\"Smith, J\",\"said \"\"hi\"\"\"\nA,B\n")
         XCTAssertEqual(rows.count, 3)

@@ -6,6 +6,7 @@ import Speech
 import UIKit
 import UniformTypeIdentifiers
 import Vision
+import ZIPFoundation
 
 /// Reads attachments on this iPad. Nothing is uploaded. PDFKit, Vision (OCR), Speech (on-device
 /// transcription), ImageIO and Foundation parse each file locally. A file either yields text with
@@ -25,14 +26,16 @@ enum DocumentExtractor {
     ]
     static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "webp", "gif"]
     static let audioExtensions: Set<String> = ["wav", "mp3", "m4a", "aac", "flac"]
-    static let richExtensions: Set<String> = ["docx", "doc", "rtf", "html", "htm"]
-    static let unsupportedExtensions: Set<String> = ["xlsx", "xls", "pptx", "ppt"]
+    static let officeExtensions: Set<String> = ["docx", "xlsx", "pptx"]
+    static let richExtensions: Set<String> = ["rtf", "html", "htm"]
+    static let unsupportedExtensions: Set<String> = ["doc", "xls", "ppt"]
+    static let maxOfficeExpandedBytes = 48 * 1024 * 1024
 
     /// File types offered by the Files picker. Unsupported ones are listed so the user gets a clear reason.
     static var importTypes: [UTType] {
         var types: [UTType] = [.pdf, .plainText, .rtf, .html, .commaSeparatedText, .json, .xml, .image, .audio]
         let extensions = textExtensions.union(imageExtensions).union(audioExtensions)
-            .union(richExtensions).union(unsupportedExtensions).sorted()
+            .union(officeExtensions).union(richExtensions).union(unsupportedExtensions).sorted()
         for ext in extensions {
             if let type = UTType(filenameExtension: ext), !types.contains(type) {
                 types.append(type)
@@ -98,6 +101,8 @@ enum DocumentExtractor {
         let result: Extraction
         if ext == "pdf" {
             result = try extractPDF(url, name: name, progress: progress)
+        } else if officeExtensions.contains(ext) {
+            result = try extractOffice(url, name: name, ext: ext)
         } else if richExtensions.contains(ext) {
             result = try extractRich(url, name: name, ext: ext)
         } else if ext == "csv" {
@@ -148,10 +153,12 @@ enum DocumentExtractor {
 
     private static func unsupportedReason(for ext: String) -> String {
         switch ext {
-        case "xlsx", "xls":
-            return "Excel spreadsheets are not read yet. Save the sheet as CSV in Excel or Numbers, then attach the CSV."
+        case "doc":
+            return "Legacy .doc files are not supported. Save the document as .docx or PDF, then attach it."
+        case "xls":
+            return "Legacy .xls files are not supported. Save the workbook as .xlsx or CSV, then attach it."
         default:
-            return "PowerPoint files are not read yet. Export the slides as PDF, then attach the PDF."
+            return "Legacy .ppt files are not supported. Save the presentation as .pptx or PDF, then attach it."
         }
     }
 
@@ -267,17 +274,187 @@ enum DocumentExtractor {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
+    // MARK: - Office Open XML
+
+    /// Reads DOCX, XLSX and PPTX XML entries in memory. It never unpacks paths to disk,
+    /// executes embedded content, or follows archive-supplied links.
+    private static func extractOffice(_ url: URL, name: String, ext: String) throws -> Extraction {
+        let archive: Archive
+        do {
+            archive = try Archive(url: url, accessMode: .read)
+        } catch {
+            throw Failure.unreadable("\(name) is not a valid Office Open XML archive.")
+        }
+
+        let entries = Array(archive).filter { $0.type == .file }
+        guard entries.count <= 500 else {
+            throw Failure.tooLarge("\(name) contains too many archive entries to inspect safely.")
+        }
+        var remainingBudget = maxOfficeExpandedBytes
+        let output: String
+        let kind: String
+        let note: String
+
+        switch ext {
+        case "docx":
+            guard let entry = entries.first(where: { $0.path == "word/document.xml" }) else {
+                throw Failure.unreadable("\(name) has no readable Word document body.")
+            }
+            let data = try readOfficeEntry(entry, archive: archive, name: name, remainingBudget: &remainingBudget)
+            output = Self.decodeOfficeXMLText(String(decoding: data, as: UTF8.self))
+            kind = "Word document"
+            note = "Text extracted locally from the DOCX body. Formatting, images, layout, and embedded objects are not reconstructed."
+        case "pptx":
+            let slides = entries
+                .filter { $0.path.range(of: #"^ppt/slides/slide[0-9]+\.xml$"#, options: .regularExpression) != nil }
+                .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+            guard !slides.isEmpty else {
+                throw Failure.unreadable("\(name) has no readable presentation slides.")
+            }
+            var sections: [String] = []
+            for (index, entry) in slides.prefix(200).enumerated() {
+                let data = try readOfficeEntry(entry, archive: archive, name: name, remainingBudget: &remainingBudget)
+                let text = Self.decodeOfficeXMLText(String(decoding: data, as: UTF8.self))
+                if !text.isEmpty { sections.append("Slide \(index + 1)\n\(text)") }
+            }
+            output = sections.joined(separator: "\n\n")
+            kind = "Presentation"
+            note = "Text extracted locally from PPTX slides. Slide layout, charts, animations, notes, and embedded media are not reconstructed."
+        case "xlsx":
+            let sharedStrings: [String]
+            if let sharedEntry = entries.first(where: { $0.path == "xl/sharedStrings.xml" }) {
+                let data = try readOfficeEntry(sharedEntry, archive: archive, name: name, remainingBudget: &remainingBudget)
+                sharedStrings = Self.regexCaptures(#"(?is)<si\b[^>]*>(.*?)</si>"#,
+                                                    in: String(decoding: data, as: UTF8.self))
+                    .map { Self.decodeOfficeXMLText($0) }
+            } else {
+                sharedStrings = []
+            }
+
+            let sheets = entries
+                .filter { $0.path.range(of: #"^xl/worksheets/sheet[0-9]+\.xml$"#, options: .regularExpression) != nil }
+                .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+            guard !sheets.isEmpty else {
+                throw Failure.unreadable("\(name) has no readable worksheets.")
+            }
+            var sections: [String] = []
+            var rowCount = 0
+
+            for (sheetIndex, entry) in sheets.prefix(40).enumerated() {
+                let data = try readOfficeEntry(entry, archive: archive, name: name, remainingBudget: &remainingBudget)
+                let xml = String(decoding: data, as: UTF8.self)
+                let rowBlocks = Self.regexCaptures(#"(?is)<row\b[^>]*>(.*?)</row>"#, in: xml)
+                var lines = ["Worksheet \(sheetIndex + 1)"]
+                for (rowIndex, rowXML) in rowBlocks.enumerated() {
+                    guard rowCount < maxSpreadsheetRows else { break }
+                    let cells = Self.regexCaptureGroups(#"(?is)<c\b([^>]*)>(.*?)</c>"#, in: rowXML)
+                    var values: [String] = []
+                    for (attributes, body) in cells {
+                        let reference = Self.regexCaptures(#"(?i)\br=["']([^"']+)["']"#, in: attributes).first ?? "?"
+                        let type = Self.regexCaptures(#"(?i)\bt=["']([^"']+)["']"#, in: attributes).first ?? ""
+                        let raw = Self.regexCaptures(#"(?is)<v\b[^>]*>(.*?)</v>"#, in: body).first
+                            ?? Self.regexCaptures(#"(?is)<t\b[^>]*>(.*?)</t>"#, in: body).joined()
+                        var value = Self.decodeOfficeXMLText(raw)
+                        if type == "s", let index = Int(value), sharedStrings.indices.contains(index) {
+                            value = sharedStrings[index]
+                        }
+                        if !value.isEmpty { values.append("\(reference)=\(value)") }
+                    }
+                    if !values.isEmpty {
+                        lines.append("Row \(rowIndex + 1): " + values.joined(separator: " | "))
+                        rowCount += 1
+                    }
+                }
+                sections.append(lines.joined(separator: "\n"))
+                if rowCount >= maxSpreadsheetRows { break }
+            }
+            output = sections.joined(separator: "\n\n")
+            kind = "Spreadsheet"
+            note = "Cell values extracted locally from XLSX sheets. Formulas are not recalculated, formatting is flattened, and dates may appear as spreadsheet serial values."
+        default:
+            throw Failure.unsupported(name, "This Office format is not supported.")
+        }
+
+        let cleaned = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty else {
+            throw Failure.noText(name, "No readable text was found in the Office file.")
+        }
+        return Extraction(kind: kind, text: String(cleaned.prefix(maxStoredCharacters)),
+                          note: note, imageFileName: nil, imageLabels: nil)
+    }
+
+    private static func readOfficeEntry(_ entry: Entry, archive: Archive, name: String,
+                                        remainingBudget: inout Int) throws -> Data {
+        guard remainingBudget > 0, entry.uncompressedSize <= UInt64(remainingBudget) else {
+            throw Failure.tooLarge(name)
+        }
+        var data = Data()
+        do {
+            try archive.extract(entry, consumer: { chunk in
+                guard data.count + chunk.count <= remainingBudget else {
+                    throw Failure.tooLarge(name)
+                }
+                data.append(chunk)
+            })
+        } catch let failure as Failure {
+            throw failure
+        } catch {
+            throw Failure.unreadable("A document section inside \(name) could not be decompressed.")
+        }
+        remainingBudget -= data.count
+        return data
+    }
+
+    /// Small XML text decoder shared by Office formats and unit tests. It flattens
+    /// paragraphs and table cells but does not execute or resolve XML relationships.
+    static func decodeOfficeXMLText(_ source: String) -> String {
+        var value = source
+        value = value.replacingOccurrences(of: #"<(?:w:tab|a:tab|tab)\s*/>"#,
+                                           with: "\t", options: .regularExpression)
+        value = value.replacingOccurrences(of: #"</(?:w:tc|a:tc|tc)>"#,
+                                           with: "\t", options: .regularExpression)
+        value = value.replacingOccurrences(of: #"</(?:w:p|a:p|p|row|tr)>"#,
+                                           with: "\n", options: .regularExpression)
+        value = value.replacingOccurrences(of: #"<[^>]+>"#,
+                                           with: " ", options: .regularExpression)
+        for (entity, replacement) in [
+            ("&amp;", "&"), ("&lt;", "<"), ("&gt;", ">"),
+            ("&quot;", "\""), ("&apos;", "'"), ("&#39;", "'"), ("&nbsp;", " ")
+        ] {
+            value = value.replacingOccurrences(of: entity, with: replacement)
+        }
+        return value
+            .replacingOccurrences(of: #"[^\S\n]+\n"#, with: "\n", options: .regularExpression)
+            .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static func regexCaptures(_ pattern: String, in text: String) -> [String] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return regex.matches(in: text, range: range).compactMap { match in
+            guard match.numberOfRanges > 1, let result = Range(match.range(at: 1), in: text) else { return nil }
+            return String(text[result])
+        }
+    }
+
+    private static func regexCaptureGroups(_ pattern: String, in text: String) -> [(String, String)] {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return [] }
+        let range = NSRange(text.startIndex..<text.endIndex, in: text)
+        return regex.matches(in: text, range: range).compactMap { match in
+            guard match.numberOfRanges > 2,
+                  let first = Range(match.range(at: 1), in: text),
+                  let second = Range(match.range(at: 2), in: text) else { return nil }
+            return (String(text[first]), String(text[second]))
+        }
+    }
+
     private static func extractRich(_ url: URL, name: String, ext: String) throws -> Extraction {
         if ext == "html" || ext == "htm" {
             // Read HTML as text so no remote resources are fetched while parsing.
             let raw = try readText(url, name: name)
             return Extraction(kind: "Web page", text: stripHTML(raw),
                               note: "HTML tags were removed and scripts and styles were ignored. Layout is flattened.")
-        }
-        // Word files are not supported by the iPad document reader in this build.
-        // Fail clearly instead of returning an empty extraction.
-        if ext == "docx" || ext == "doc" {
-            throw Failure.unreadable("\(name) is a Word file, which this iPad cannot read. Export it as PDF and import that instead.")
         }
         let kind = "Rich text"
         let type: NSAttributedString.DocumentType = .rtf
