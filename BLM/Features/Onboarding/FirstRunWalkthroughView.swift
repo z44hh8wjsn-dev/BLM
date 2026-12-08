@@ -7,6 +7,8 @@ struct FirstRunWalkthroughView: View {
     @EnvironmentObject private var settings: AppSettings
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selectedPage = 0
+    @State private var glowBreathing = false
+    @Namespace private var indicatorNamespace
 
     private let pages = WalkthroughPage.all
 
@@ -35,6 +37,19 @@ struct FirstRunWalkthroughView: View {
         }
         .onAppear {
             selectedPage = 0
+            guard !motionDisabled else { return }
+            withAnimation(.easeInOut(duration: 5.2).repeatForever(autoreverses: true)) {
+                glowBreathing = true
+            }
+        }
+        .onChange(of: motionDisabled) { _, disabled in
+            if disabled {
+                glowBreathing = false
+            } else {
+                withAnimation(.easeInOut(duration: 5.2).repeatForever(autoreverses: true)) {
+                    glowBreathing = true
+                }
+            }
         }
         .animation(motionDisabled ? nil : .spring(response: 0.38, dampingFraction: 0.88), value: selectedPage)
     }
@@ -111,8 +126,9 @@ struct FirstRunWalkthroughView: View {
                 .softAppear(delay: 0.08, distance: 10, scale: 0.99)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    ForEach(page.tips) { tip in
+                    ForEach(Array(page.tips.enumerated()), id: \.element.id) { index, tip in
                         WalkthroughTipRow(tip: tip)
+                            .softAppear(delay: 0.12 + Double(index) * 0.055, distance: 8, scale: 0.99)
                     }
                 }
                 .frame(maxWidth: 600, alignment: .leading)
@@ -121,6 +137,9 @@ struct FirstRunWalkthroughView: View {
                 .overlay {
                     RoundedRectangle(cornerRadius: 20, style: .continuous)
                         .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.8)
+                    FlowingGlow(cornerRadius: 20, isActive: !motionDisabled)
+                        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .opacity(0.32)
                 }
                 .padding(.horizontal, 8)
 
@@ -177,13 +196,22 @@ struct FirstRunWalkthroughView: View {
     private var pageIndicator: some View {
         HStack(spacing: 7) {
             ForEach(pages) { page in
-                Capsule()
-                    .fill(page.id == selectedPage ? Color.white.opacity(0.94) : Color.white.opacity(0.22))
-                    .frame(width: page.id == selectedPage ? 24 : 7, height: 6)
-                    .animation(motionDisabled ? nil : .spring(response: 0.32, dampingFraction: 0.82), value: selectedPage)
+                Group {
+                    if page.id == selectedPage {
+                        Capsule()
+                            .fill(Color.white.opacity(0.96))
+                            .frame(width: 25, height: 6)
+                            .matchedGeometryEffect(id: "active-step-indicator", in: indicatorNamespace)
+                    } else {
+                        Circle()
+                            .fill(Color.white.opacity(0.24))
+                            .frame(width: 7, height: 7)
+                    }
+                }
             }
         }
         .padding(.vertical, 12)
+        .animation(motionDisabled ? nil : .spring(response: 0.42, dampingFraction: 0.78), value: selectedPage)
         .accessibilityLabel("Step \(selectedPage + 1) of \(pages.count)")
     }
 
@@ -229,11 +257,13 @@ struct FirstRunWalkthroughView: View {
             Circle()
                 .fill(Color.white.opacity(0.055))
                 .frame(width: size.width * 0.72)
+                .scaleEffect(glowBreathing ? 1.10 : 0.93)
                 .blur(radius: 90)
                 .position(x: size.width * 0.78, y: size.height * 0.18)
             Circle()
                 .fill(Color(red: 0.22, green: 0.38, blue: 0.62).opacity(0.12))
                 .frame(width: size.width * 0.65)
+                .scaleEffect(glowBreathing ? 0.94 : 1.08)
                 .blur(radius: 100)
                 .position(x: size.width * 0.18, y: size.height * 0.82)
         }
@@ -307,7 +337,7 @@ private struct WalkthroughPage: Identifiable {
             artworkName: "WalkthroughChat",
             tips: [
                 WalkthroughTip(title: "Pick your active model", detail: "The selected model must be installed and supported by this build before it can generate a reply.", symbol: "checkmark.circle"),
-                WalkthroughTip(title: "Add documents", detail: "PDF and supported text files can be attached. Large documents may be shortened to fit the model context.", symbol: "paperclip"),
+                WalkthroughTip(title: "Add documents", detail: "BLM reads PDFs, DOCX, XLSX, PPTX, CSV, text, code, images, and supported audio. Some binary or legacy formats still need conversion.", symbol: "paperclip"),
                 WalkthroughTip(title: "GGUF image input", detail: "A GGUF vision model also needs its matching mmproj projector installed from the same repository. Text-only models cannot inspect the picture itself.", symbol: "photo")
             ]
         ),

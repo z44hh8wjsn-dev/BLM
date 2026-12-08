@@ -1,58 +1,17 @@
 import Combine
 import Foundation
-import MetricKit
 import UIKit
 
-/// Receives OS-generated crash reports when iPadOS makes them available. MetricKit
-/// diagnostics are delayed system reports, not a real-time crash callback.
-final class CrashMetricSubscriber: NSObject, MXMetricManagerSubscriber {
-    static let shared = CrashMetricSubscriber()
-    static let reportKey = "blm.metricKit.latestCrashReport"
-
-    private override init() { super.init() }
-
-    func start() {
-        MXMetricManager.shared.add(self)
-    }
-
-    func didReceive(_ payloads: [MXDiagnosticPayload]) {
-        let reports = payloads.flatMap { payload -> [String] in
-            (payload.crashDiagnostics ?? []).map { crash in
-                let stackData = crash.callStackTree.jsonRepresentation()
-                let stack = String(data: stackData, encoding: .utf8) ?? "Call-stack details were unavailable."
-                return """
-                MetricKit crash diagnostic
-                Report period ended: \(ISO8601DateFormatter().string(from: payload.timeStampEnd))
-                Termination reason: \(crash.terminationReason)
-                Signal: \(crash.signal?.intValue.description ?? "Unknown")
-                Exception type: \(crash.exceptionType?.intValue.description ?? "Unknown")
-                Exception code: \(crash.exceptionCode?.intValue.description ?? "Unknown")
-
-                Call stack:
-                \(String(stack.prefix(12_000)))
-                """
-            }
-        }
-        guard !reports.isEmpty else { return }
-        UserDefaults.standard.set(reports.joined(separator: "\n\n---\n\n"),
-                                  forKey: Self.reportKey)
-        NotificationCenter.default.post(name: .blmCrashDiagnosticAvailable, object: nil)
-    }
-
-    func didReceive(_ payloads: [MXMetricPayload]) {}
-}
-
-extension Notification.Name {
-    static let blmCrashDiagnosticAvailable = Notification.Name("blm.crashDiagnosticAvailable")
-}
-
+/// Tracks unclean session exits and surfaces real OS crash diagnostics when MetricKit
+/// delivers them. iPadOS may deliver a crash report after relaunch rather than immediately.
 @MainActor
 final class CrashSessionMonitor: ObservableObject {
     @Published var showRecoveryNotice = false
     private let defaults = UserDefaults.standard
     private let activeKey = "blm.session.active.v1"
     private let startedKey = "blm.session.startedAt.v1"
-    private var notificationToken: NSObjectProtocol?
+    private var terminationToken: NSObjectProtocol?
+    private var metricToken: NSObjectProtocol?
     private(set) var diagnostics: String
 
     init() {
@@ -71,7 +30,7 @@ final class CrashSessionMonitor: ObservableObject {
         defaults.set(true, forKey: activeKey)
         defaults.set(now, forKey: startedKey)
 
-        notificationToken = NotificationCenter.default.addObserver(
+        terminationToken = NotificationCenter.default.addObserver(
             forName: UIApplication.willTerminateNotification,
             object: nil,
             queue: .main
@@ -79,7 +38,7 @@ final class CrashSessionMonitor: ObservableObject {
             defaults.set(false, forKey: activeKey)
         }
 
-        NotificationCenter.default.addObserver(
+        metricToken = NotificationCenter.default.addObserver(
             forName: .blmCrashDiagnosticAvailable,
             object: nil,
             queue: .main

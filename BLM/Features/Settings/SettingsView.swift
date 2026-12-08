@@ -82,6 +82,14 @@ struct SettingsView: View {
                     Text("Longer history and replies need more memory. On 6 GB iPads, keep these near the defaults if replies slow down or fail.")
                 }
 
+                Section("AI automation") {
+                    Toggle("Allow AI to control BLM", isOn: $settings.aiAppControlEnabled)
+                    Toggle("Keep screen awake during AI tasks", isOn: $settings.keepScreenAwakeDuringAIWork)
+                    Toggle("Automatically offload models after replies", isOn: $settings.autoOffloadModels)
+                } footer: {
+                    Text("AI control is limited to BLM navigation and selected non-destructive settings. Auto offload frees model memory after each reply; the next request loads the selected model again.")
+                }
+
                 Section {
                     Toggle("Local-only mode", isOn: $settings.localOnly)
                     LabeledContent("Downloads saved to", value: "App storage on this iPad")
