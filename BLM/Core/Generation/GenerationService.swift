@@ -30,6 +30,7 @@ final class GenerationService: ObservableObject {
     private let engine: InferenceEngine
     private let router: AppRouter
     private let llamaEngine = LlamaEngine()
+    private var allowAppControlForActiveTurn = false
 
     let booster: AIBooster
 
@@ -46,7 +47,7 @@ final class GenerationService: ObservableObject {
     private func processAppControl(_ raw: String) -> String {
         BLMAppControl.process(
             raw,
-            enabled: settings.aiAppControlEnabled,
+            enabled: settings.aiAppControlEnabled && allowAppControlForActiveTurn,
             router: router,
             models: models,
             settings: settings
@@ -226,11 +227,13 @@ final class GenerationService: ObservableObject {
             $0.messages.append(placeholder)
         }
         guard let conversation = store.conversation(conversationID) else { return }
+        let latestUserMessage = conversation.messages.dropLast().last(where: { $0.role == .user })?.text ?? ""
+        allowAppControlForActiveTurn = AppControlIntentGate.allowsAction(for: latestUserMessage)
 
         let availableProjector = model.sourceFormat == "GGUF" ? models.projectorURL(for: model) : nil
         let visionEnabled = model.sourceFormat == "GGUF" ? availableProjector != nil : model.supportsVision
         let baseInstructions = settings.systemInstructions.replacingOccurrences(of: "{model}", with: model.name)
-        let appControlInstructions = settings.aiAppControlEnabled
+        let appControlInstructions = settings.aiAppControlEnabled && allowAppControlForActiveTurn
             ? BLMAppControl.instructions(installedModels: models.models.filter { models.isInstalled($0) })
             : ""
         let systemInstructions = [baseInstructions, appControlInstructions]
@@ -263,6 +266,7 @@ final class GenerationService: ObservableObject {
             isGenerating = false
             activeConversationID = nil
             isThinking = false
+            allowAppControlForActiveTurn = false
         }
         var raw = ""
         var lastFlush = Date.distantPast
