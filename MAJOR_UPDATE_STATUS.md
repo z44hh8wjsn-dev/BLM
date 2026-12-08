@@ -1,5 +1,13 @@
 # BLM 2.0.0 — implementation status
 
+## Existing BLM features retained
+
+- Auto Aim provides larger tap targets for app controls.
+- The local screen auditor uses on-device Vision OCR/classification and a conservative pixel-edge heuristic; screen captures remain in memory.
+- Apple Shortcuts can send a text prompt into BLM chat.
+- Web Search retrieves DuckDuckGo result titles, links and excerpts for the selected on-device model.
+- AI Booster, local MLX/GGUF inference, supported local document extraction, and native Liquid Glass components remain available.
+
 ## Added in the 2.0 preview branch
 
 - **iPad layout:** Report Bugs is now a full-canvas responsive diagnostics workspace, with a two-column landscape layout and a stacked compact layout. The page no longer relies on a small inset Form with a large unused black area.

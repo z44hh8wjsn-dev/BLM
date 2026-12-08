@@ -156,6 +156,7 @@ struct LicensesView: View {
         ("MLX Swift LM", "MIT License · github.com/ml-explore/mlx-swift-lm"),
         ("swift-huggingface", "Apache 2.0 · github.com/huggingface/swift-huggingface"),
         ("swift-transformers", "Apache 2.0 · github.com/huggingface/swift-transformers"),
+        ("ZIPFoundation", "MIT License · github.com/weichsel/ZIPFoundation"),
     ]
 
     var body: some View {
