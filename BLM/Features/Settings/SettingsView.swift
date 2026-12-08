@@ -38,14 +38,7 @@ struct SettingsView: View {
                         Text("Accent")
                         Spacer()
                         ForEach(AppSettings.Accent.allCases) { accent in
-                            Circle()
-                                .fill(accent.color)
-                                .frame(width: 26, height: 26)
-                                .overlay(Circle().strokeBorder(.white, lineWidth: settings.accent == accent ? 2.5 : 0))
-                                .onTapGesture {
-                                    withAnimation(.spring(response: 0.3)) { settings.accent = accent }
-                                    Haptics.tap()
-                                }
+                            accentButton(for: accent)
                         }
                     }
                     Toggle("Reduce animations", isOn: $settings.reduceAnimations)
@@ -139,6 +132,29 @@ struct SettingsView: View {
                 Button("Delete all models", role: .destructive) { models.deleteAllBuiltInDownloads() }
             } message: { Text("You can download them again later. Imported models are kept.") }
         }
+    }
+
+    private func accentButton(for accent: AppSettings.Accent) -> some View {
+        Button {
+            selectAccent(accent)
+        } label: {
+            Circle()
+                .fill(accent.color)
+                .frame(width: 26, height: 26)
+                .overlay {
+                    Circle().strokeBorder(.white, lineWidth: settings.accent == accent ? 2.5 : 0)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(accent.id) accent")
+        .accessibilityAddTraits(settings.accent == accent ? .isSelected : [])
+    }
+
+    private func selectAccent(_ accent: AppSettings.Accent) {
+        withAnimation(.spring(response: 0.3)) {
+            settings.accent = accent
+        }
+        Haptics.tap()
     }
 
     static var version: String {
