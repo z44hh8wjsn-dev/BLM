@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 
 /// Tests for the parts of the document pipeline that do not need a device, a model, or real files.

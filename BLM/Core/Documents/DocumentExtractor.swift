@@ -191,7 +191,7 @@ enum DocumentExtractor {
         } else if data.starts(with: [0xEF, 0xBB, 0xBF]) {
             decoded = String(data: Data(data.dropFirst(3)), encoding: .utf8)
         } else {
-            decoded = String(data: data, encoding: .utf8) ?? String(data: data, encoding: .isoLatin1)
+            decoded = String(data: data, encoding: .utf8)
         }
         guard let text = decoded?.trimmingCharacters(
             in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
