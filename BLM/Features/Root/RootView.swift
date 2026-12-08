@@ -98,6 +98,14 @@ struct RootView: View {
             router.consumeShortcutRequest()
             auditCurrentScreen(router.section)
         }
+        .task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(12))
+                guard !Task.isCancelled else { break }
+                guard scenePhase == .active else { continue }
+                auditCurrentScreen(router.section)
+            }
+        }
     }
 
     private func auditCurrentScreen(_ section: AppSection) {
