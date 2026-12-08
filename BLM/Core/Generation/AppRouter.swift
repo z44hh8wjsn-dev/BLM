@@ -1,7 +1,7 @@
 import Foundation
 
 enum AppSection: String, CaseIterable, Identifiable {
-    case home, chat, agent, agentChat, booster, models, library, tools, voice, settings
+    case home, chat, agent, agentChat, booster, models, library, tools, voice, settings, reportBugs
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .agent: return "Agent"
         case .booster: return "AI Booster"
         case .agentChat: return "Agent Chat"
+        case .reportBugs: return "Report Bugs"
         }
     }
 
@@ -32,8 +33,15 @@ enum AppSection: String, CaseIterable, Identifiable {
         case .agent: return "person.2"
         case .booster: return "speedometer"
         case .agentChat: return "person.3.fill"
+        case .reportBugs: return "ladybug"
         }
     }
+}
+
+struct AutoBugReportDraft: Equatable, Sendable {
+    let title: String
+    let details: String
+    let screenName: String
 }
 
 /// Holds navigation and sidebar state so any screen can open a conversation or switch sections.
@@ -42,6 +50,8 @@ final class AppRouter: ObservableObject {
     @Published var section: AppSection = .home
     @Published var conversationID: UUID?
     @Published var isSidebarOpen = false
+    @Published var autoBugReportDraft: AutoBugReportDraft?
+    @Published var pendingShortcutMessage: String?
 
     func select(_ section: AppSection) {
         self.section = section
@@ -63,4 +73,23 @@ final class AppRouter: ObservableObject {
     func toggleSidebar() { isSidebarOpen.toggle() }
     func openSidebar() { isSidebarOpen = true }
     func closeSidebar() { isSidebarOpen = false }
+
+    func openAutoBugReport(_ draft: AutoBugReportDraft) {
+        autoBugReportDraft = draft
+        section = .reportBugs
+        isSidebarOpen = false
+    }
+
+    func consumeShortcutRequest() {
+        let key = "blm.shortcut.pendingMessage"
+        guard let value = UserDefaults.standard.string(forKey: key) else { return }
+        let message = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !message.isEmpty else {
+            UserDefaults.standard.removeObject(forKey: key)
+            return
+        }
+        UserDefaults.standard.removeObject(forKey: key)
+        pendingShortcutMessage = message
+        startNewConversation()
+    }
 }
