@@ -80,7 +80,8 @@ struct RootView: View {
                     .zIndex(2)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
+            // Do not clip this root ZStack: AmbientBackground ignores the safe area
+            // and must remain visible behind the status bar and home indicator.
             .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: router.isSidebarOpen)
         }
         .transaction { transaction in
