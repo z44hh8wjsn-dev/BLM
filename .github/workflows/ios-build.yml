@@ -1,5 +1,10 @@
 name: ios-build
 
+# Keep only the newest run for each PR (or branch) to avoid building stale commits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
