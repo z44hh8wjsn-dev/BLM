@@ -14,8 +14,8 @@ struct ModelDetailView: View {
     var body: some View {
         Group {
             if let model {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
+                AdaptiveScrollView(maxContentWidth: 1120) {
+                    VStack(alignment: .leading, spacing: 18) {
                         header(model)
                         downloadSession(model)
                         specs(model)
@@ -31,7 +31,6 @@ struct ModelDetailView: View {
                         }
                         actionButtons(model)
                     }
-                    .padding(28)
                     .animation(.spring(response: 0.38, dampingFraction: 0.86), value: models.state(for: model))
                 }
                 .onAppear { diskBytes = models.diskBytes(for: model) }

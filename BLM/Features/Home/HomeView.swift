@@ -10,8 +10,8 @@ struct HomeView: View {
     @State private var device = DeviceProfile.current()
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+        AdaptiveScrollView(maxContentWidth: 1240) {
+            VStack(alignment: .leading, spacing: 18) {
                 header.softAppear(delay: 0.03, distance: 14)
                 newConversationButton.softAppear(delay: 0.10, distance: 12)
                 betaNotice.softAppear(delay: 0.16, distance: 10)
@@ -31,7 +31,6 @@ struct HomeView: View {
                     }
                 }
             }
-            .padding(28)
         }
         .background(Color.clear)
         .onAppear { device = DeviceProfile.current() }

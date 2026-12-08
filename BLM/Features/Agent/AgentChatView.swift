@@ -59,29 +59,30 @@ struct AgentChatView: View {
     // MARK: - Unavailable
 
     private var unavailable: some View {
-        VStack(spacing: 18) {
-            Image(systemName: "person.3.sequence")
-                .font(.system(size: 34)).foregroundStyle(Palette.silver)
-            Text("Agent Chat is not ready")
-                .font(.system(size: 20, weight: .semibold))
-            VStack(alignment: .leading, spacing: 8) {
-                ForEach(status.problems, id: \.self) { problem in
-                    Label(problem, systemImage: "exclamationmark.circle")
-                        .font(.system(size: 13)).foregroundStyle(Palette.secondaryText)
+        AdaptiveScrollView(maxContentWidth: 700) {
+            VStack(spacing: 16) {
+                Image(systemName: "person.3.sequence")
+                    .font(.system(size: 34)).foregroundStyle(Palette.silver)
+                Text("Agent Chat is not ready")
+                    .font(.system(size: 20, weight: .semibold))
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(status.problems, id: \.self) { problem in
+                        Label(problem, systemImage: "exclamationmark.circle")
+                            .font(.system(size: 13)).foregroundStyle(Palette.secondaryText)
+                    }
                 }
+                Button { router.select(.agent) } label: {
+                    Text("Repair team in Agent Mode")
+                        .font(.system(size: 14, weight: .semibold))
+                        .padding(.horizontal, 18).padding(.vertical, 12)
+                }
+                .adaptiveGlassButtonStyle()
+                .buttonBorderShape(.roundedRectangle(radius: 14))
+                Text("Your Agent Chat conversations are kept.")
+                    .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
             }
-            Button { router.select(.agent) } label: {
-                Text("Repair team in Agent Mode")
-                    .font(.system(size: 14, weight: .semibold))
-                    .padding(.horizontal, 18).padding(.vertical, 12)
-            }
-            .adaptiveGlassButtonStyle()
-            .buttonBorderShape(.roundedRectangle(radius: 14))
-            Text("Your Agent Chat conversations are kept.")
-                .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
+            .frame(maxWidth: .infinity)
         }
-        .padding(28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     // MARK: - Workspace
@@ -159,8 +160,8 @@ struct AgentChatView: View {
                 .buttonBorderShape(.circle)
                 .accessibilityLabel("New Agent Chat")
             }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 12)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
         }
     }
 
@@ -197,8 +198,8 @@ struct AgentChatView: View {
                     }
                     Spacer(minLength: 18)
                 }
-                .padding(.horizontal, 20)
-                .padding(.vertical, 12)
+                .padding(.horizontal, 16)
+                .padding(.vertical, proxy.size.height < 520 ? 6 : 12)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
             }
             .scrollIndicators(.hidden)
@@ -553,7 +554,7 @@ struct AgentTeamPanel: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            AdaptiveScrollView(maxContentWidth: 980) {
                 VStack(alignment: .leading, spacing: 16) {
                     section("Leader") {
                         memberRow(leader)
@@ -576,7 +577,6 @@ struct AgentTeamPanel: View {
                     Text("Changing the team does not delete Agent Chat history.")
                         .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
                 }
-                .padding(24)
             }
             .navigationTitle("Team")
             .navigationBarTitleDisplayMode(.inline)

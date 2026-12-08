@@ -53,12 +53,12 @@ struct ChatView: View {
         }
         .overlay(alignment: .bottom) {
             EdgeGlow(edge: .bottom, isActive: true)
-                .frame(height: 170)
+                .frame(height: 84)
                 .ignoresSafeArea(edges: .bottom)
         }
         .overlay(alignment: .top) {
             EdgeGlow(edge: .top, isActive: true)
-                .frame(height: 120)
+                .frame(height: 62)
                 .ignoresSafeArea(edges: .top)
         }
         .onChange(of: generation.isGenerating) { _, running in
@@ -142,7 +142,7 @@ struct ChatView: View {
                 }
             }
         }
-        .padding(.horizontal, 28).padding(.top, 20).padding(.bottom, 12)
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 8)
     }
 
     private var statusColor: Color {
@@ -164,7 +164,7 @@ struct ChatView: View {
             }
             .padding(12)
             .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .padding(.horizontal, 28).padding(.bottom, 8)
+            .padding(.horizontal, 16).padding(.bottom, 6)
         }
         .buttonStyle(.plain)
         .transition(.move(edge: .top).combined(with: .opacity))
@@ -191,12 +191,12 @@ struct ChatView: View {
                     suggestionPill("Write or edit", "pencil.line")
                     suggestionPill("Summarize a document", "doc.text")
                 }
-                .padding(.horizontal, 28)
+                .padding(.horizontal, 16)
             }
             Text("Replies are generated on this iPad. Attached documents are read on this iPad too.")
                 .font(.system(size: 11)).foregroundStyle(.white.opacity(0.4))
                 .multilineTextAlignment(.center)
-                .padding(.top, 14).padding(.horizontal, 28)
+                .padding(.top, 10).padding(.horizontal, 16)
             Spacer(minLength: 16)
         }
         .frame(maxWidth: .infinity)
@@ -239,7 +239,7 @@ struct ChatView: View {
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
-                .padding(.horizontal, 28)
+                .padding(.horizontal, 16)
                 .padding(.vertical, 8)
                 .animation(.spring(response: 0.4, dampingFraction: 0.85), value: conversation.messages.count)
             }
@@ -316,7 +316,7 @@ struct ChatView: View {
                 .buttonStyle(PressableButtonStyle())
 
                 TextField("Ask \(modelName)", text: $draft, axis: .vertical)
-                    .lineLimit(1...6)
+                    .lineLimit(1...4)
                     .font(.system(size: 17))
                     .tint(settings.accent.color)
                     .focused($composerFocused)
@@ -353,8 +353,8 @@ struct ChatView: View {
                     .padding(.horizontal, 14)
             }
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 20)
+        .padding(.leading, 12)
+        .padding(.trailing, 12)
         .padding(.top, 8)
         .padding(.bottom, 8)
         .frame(maxWidth: .infinity)

@@ -12,15 +12,16 @@ struct DeviceSetupView: View {
 
     var body: some View {
         GeometryReader { proxy in
+            let compactHeight = proxy.size.height < 650
             ScrollView {
                 VStack(spacing: 0) {
-                    Spacer(minLength: 24)
-                    header
+                    Spacer(minLength: compactHeight ? 8 : 24)
+                    header(compactHeight: compactHeight)
                         .opacity(contentVisible ? 1 : 0)
                         .offset(y: contentVisible ? 0 : 16)
                         .scaleEffect(contentVisible ? 1 : 0.975)
                         .blur(radius: contentVisible ? 0 : 8)
-                    Spacer(minLength: 36)
+                    Spacer(minLength: compactHeight ? 12 : 36)
                     question
                         .staggered(index: 1, visible: contentVisible)
                     SystemGlassContainer(spacing: 24) {
@@ -31,14 +32,14 @@ struct DeviceSetupView: View {
                     }
                     .padding(.top, 18)
                     .staggered(index: 2, visible: contentVisible)
-                    Spacer(minLength: 32)
+                    Spacer(minLength: compactHeight ? 12 : 32)
                     continueButton
                         .staggered(index: 3, visible: contentVisible)
-                    Spacer(minLength: 24)
+                    Spacer(minLength: compactHeight ? 8 : 24)
                 }
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity, minHeight: proxy.size.height)
-                .padding(.horizontal, 24)
+                .padding(.horizontal, min(24, max(12, proxy.size.width * 0.03)))
             }
         }
         .scrollIndicators(.hidden)
@@ -58,11 +59,11 @@ struct DeviceSetupView: View {
         }
     }
 
-    private var header: some View {
-        VStack(spacing: 14) {
-            AnimatedBrandMark(size: 96)
+    private func header(compactHeight: Bool) -> some View {
+        VStack(spacing: compactHeight ? 8 : 14) {
+            AnimatedBrandMark(size: compactHeight ? 68 : 96)
             Text("BLM")
-                .font(.system(size: 34, weight: .semibold))
+                .font(.system(size: compactHeight ? 29 : 34, weight: .semibold))
                 .foregroundStyle(.white)
             Text("Your AI. On Your Device.")
                 .font(.system(size: 15))

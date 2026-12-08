@@ -283,12 +283,13 @@ final class GenerationService: ObservableObject {
             status = .idle
         } catch {
             let message = error.localizedDescription
+            let diagnosis = AutoErrorDetector.diagnose(message)
             store.update(conversationID) { conversation in
                 guard let index = conversation.messages.firstIndex(where: { $0.id == placeholderID }) else { return }
-                conversation.messages[index].errorText = message
+                conversation.messages[index].errorText = diagnosis.formatted
                 conversation.messages[index].text = ThinkingFilter.process(raw).visible
             }
-            status = .failed(message)
+            status = .failed(diagnosis.title)
             Haptics.error()
         }
     }

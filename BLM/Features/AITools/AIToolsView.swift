@@ -70,8 +70,8 @@ struct AIToolsView: View {
     @State private var selected: AITool?
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
+        AdaptiveScrollView(maxContentWidth: 1180) {
+            VStack(alignment: .leading, spacing: 18) {
                 PageHeader(eyebrow: "Work with your text", title: "AI Tools",
                            subtitle: "Each tool runs your selected local model and opens the result as a conversation.")
                     .softAppear(delay: 0.03)
@@ -105,7 +105,6 @@ struct AIToolsView: View {
                     .softAppear(delay: 0.10 + Double(categoryIndex) * 0.07, distance: 12)
                 }
             }
-            .padding(28)
         }
         .sheet(item: $selected) { tool in
             ToolRunnerSheet(tool: tool) { conversationID in
@@ -140,8 +139,8 @@ struct ToolRunnerSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 18) {
+            AdaptiveScrollView(maxContentWidth: 980) {
+                VStack(alignment: .leading, spacing: 16) {
                     Text(tool.instruction.replacingOccurrences(of: " {option}", with: ""))
                         .font(.system(size: 13)).foregroundStyle(.secondary)
                     if let label = tool.optionLabel {
@@ -168,7 +167,6 @@ struct ToolRunnerSheet: View {
                     Text("Runs on this iPad with \(models.selectedModel?.name ?? "no model selected").")
                         .font(.system(size: 11)).foregroundStyle(.secondary)
                 }
-                .padding(24)
             }
             .navigationTitle(tool.title)
             .navigationBarTitleDisplayMode(.inline)

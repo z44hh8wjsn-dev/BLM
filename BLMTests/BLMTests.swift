@@ -117,3 +117,22 @@ final class ModelValidationTests: XCTestCase {
         XCTAssertThrowsError(try ModelManager.validate(folder: folder))
     }
 }
+
+final class AutoErrorDetectorTests: XCTestCase {
+    func testDiagnosesMemoryPressure() {
+        let result = AutoErrorDetector.diagnose("Metal buffer allocation failed: out of memory")
+        XCTAssertEqual(result.title, "Memory limit reached")
+        XCTAssertTrue(result.formatted.contains("smaller"))
+    }
+
+    func testDiagnosesVisionProjectorFailure() {
+        let result = AutoErrorDetector.diagnose("mmproj projector could not load")
+        XCTAssertEqual(result.title, "Vision setup problem")
+        XCTAssertTrue(result.formatted.contains("matching projector"))
+    }
+
+    func testUnknownErrorsKeepOriginalMessage() {
+        let result = AutoErrorDetector.diagnose("Unexpected runtime failure")
+        XCTAssertTrue(result.formatted.contains("Unexpected runtime failure"))
+    }
+}

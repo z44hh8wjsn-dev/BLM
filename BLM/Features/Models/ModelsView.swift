@@ -79,8 +79,8 @@ struct ModelsView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
+            AdaptiveScrollView(maxContentWidth: 1240) {
+                VStack(alignment: .leading, spacing: 18) {
                     PageHeader(eyebrow: "Local model library", title: "Models",
                                subtitle: "Search all of Hugging Face, or use the models already on this iPad. Warnings estimate whether each model will run here.")
                         .softAppear(delay: 0.03)
@@ -92,7 +92,6 @@ struct ModelsView: View {
                     Text("Searches go to huggingface.co with only the search text, format and sort order. Downloads come from Hugging Face. Warnings are estimates from this iPad's memory and storage.")
                         .font(.system(size: 10)).foregroundStyle(.white.opacity(0.35))
                 }
-                .padding(28)
             }
             .navigationDestination(for: ModelDefinition.self) { model in
                 ModelDetailView(modelID: model.id, fallback: model)

@@ -18,7 +18,7 @@ struct GGUFVariantsSheet: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            AdaptiveScrollView(maxContentWidth: 980) {
                 VStack(alignment: .leading, spacing: 16) {
                     Text(repo).font(.system(size: 13, weight: .semibold))
                     Text("Choose one language-model file to install. Smaller quantizations use less memory. To enable image input, install the matching mmproj vision projector after the model finishes downloading.")
@@ -26,7 +26,6 @@ struct GGUFVariantsSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     content
                 }
-                .padding(24)
             }
             .navigationTitle("GGUF variants")
             .navigationBarTitleDisplayMode(.inline)

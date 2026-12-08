@@ -12,7 +12,10 @@ struct RootView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let drawerWidth = min(360, max(220, proxy.size.width * 0.82), proxy.size.width)
+            let compactHeight = proxy.size.height < 650
+            let landscape = proxy.size.width > proxy.size.height
+            let drawerRatio: CGFloat = landscape ? 0.36 : 0.62
+            let drawerWidth = min(proxy.size.width, min(360, max(220, proxy.size.width * drawerRatio)))
             let drawerShape = UnevenRoundedRectangle(
                 cornerRadii: .init(topLeading: 0, bottomLeading: 0, bottomTrailing: 28, topTrailing: 28),
                 style: .continuous
@@ -21,9 +24,11 @@ struct RootView: View {
                 AmbientBackground(accent: settings.accent.color)
 
                 VStack(spacing: 0) {
-                    topBar
+                    topBar(compactHeight: compactHeight)
                     detail
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
 
                 if router.isSidebarOpen {
                     Color.black.opacity(0.42)
@@ -46,7 +51,7 @@ struct RootView: View {
                     }
                 }
 
-                SidebarView(width: drawerWidth)
+                SidebarView(width: drawerWidth, compactHeight: compactHeight)
                     .frame(width: drawerWidth)
                     .frame(maxHeight: .infinity)
                     .background {
@@ -71,6 +76,7 @@ struct RootView: View {
                             })
                     .zIndex(2)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .clipped()
             .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: router.isSidebarOpen)
         }
@@ -99,13 +105,13 @@ struct RootView: View {
         .animation(reduceMotion || settings.reduceAnimations ? nil : .spring(response: 0.42, dampingFraction: 0.9), value: router.section)
     }
 
-    private var topBar: some View {
+    private func topBar(compactHeight: Bool) -> some View {
         HStack(spacing: 12) {
             Button { router.toggleSidebar() } label: {
                 Image(systemName: "sidebar.left")
                     .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(.white.opacity(0.9))
-                    .frame(width: 42, height: 42)
+                    .frame(width: compactHeight ? 36 : 42, height: compactHeight ? 36 : 42)
             }
             .adaptiveGlassButtonStyle()
             .buttonBorderShape(.circle)
@@ -117,14 +123,15 @@ struct RootView: View {
                 .foregroundStyle(.white.opacity(0.75))
             Spacer()
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 6)
-        .padding(.bottom, 4)
+        .padding(.horizontal, compactHeight ? 12 : 18)
+        .padding(.top, compactHeight ? 2 : 6)
+        .padding(.bottom, compactHeight ? 2 : 4)
     }
 }
 
 struct SidebarView: View {
     let width: CGFloat
+    var compactHeight: Bool = false
     @EnvironmentObject private var router: AppRouter
     @EnvironmentObject private var store: ConversationStore
     @EnvironmentObject private var models: ModelManager
@@ -151,8 +158,8 @@ struct SidebarView: View {
         .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
 
     var body: some View {
-        SystemGlassContainer(spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
+        SystemGlassContainer(spacing: compactHeight ? 8 : 16) {
+            VStack(alignment: .leading, spacing: compactHeight ? 4 : 6) {
                 header
                 newChatRow
                     .onChange(of: agentChatAvailable) { _, available in
@@ -160,40 +167,51 @@ struct SidebarView: View {
                         if !available && router.section == .agentChat { router.select(.agent) }
                     }
 
-                ForEach(Array(sections.enumerated()), id: \.element) { index, section in
-                    SidebarRow(section: section, isSelected: router.section == section, namespace: selectionNamespace) {
-                        Haptics.tap()
-                        withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82)) {
-                            router.select(section)
+                // Keep the navigation and recent conversations scrollable independently from
+                // the brand header and model/settings footer. Landscape windows are much shorter.
+                ScrollView(.vertical) {
+                    VStack(alignment: .leading, spacing: compactHeight ? 3 : 6) {
+                        ForEach(Array(sections.enumerated()), id: \.element) { index, section in
+                            SidebarRow(section: section, isSelected: router.section == section, namespace: selectionNamespace, compactHeight: compactHeight) {
+                                Haptics.tap()
+                                withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82)) {
+                                    router.select(section)
+                                }
+                            }
+                            .staggered(index: index + 1, visible: open)
                         }
-                    }
-                    .staggered(index: index + 1, visible: open)
-                }
 
-                if agentChatAvailable {
-                    Text("AGENT TEAM")
-                        .font(.system(size: 10, weight: .bold)).tracking(1.6)
-                        .foregroundStyle(.white.opacity(0.42))
-                        .padding(.horizontal, 14).padding(.top, 8)
-                        .transition(.opacity)
-                    SidebarRow(section: .agentChat, isSelected: router.section == .agentChat, namespace: selectionNamespace) {
-                        Haptics.tap()
-                        withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82)) {
-                            router.select(.agentChat)
+                        if agentChatAvailable {
+                            Text("AGENT TEAM")
+                                .font(.system(size: 10, weight: .bold)).tracking(1.6)
+                                .foregroundStyle(.white.opacity(0.42))
+                                .padding(.horizontal, 14).padding(.top, 8)
+                                .transition(.opacity)
+                            SidebarRow(section: .agentChat, isSelected: router.section == .agentChat, namespace: selectionNamespace, compactHeight: compactHeight) {
+                                Haptics.tap()
+                                withAnimation(reduceMotion ? nil : .spring(response: 0.36, dampingFraction: 0.82)) {
+                                    router.select(.agentChat)
+                                }
+                            }
+                            .transition(.opacity.combined(with: .move(edge: .top)))
+                            .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: agentChatAvailable)
                         }
-                    }
-                    .transition(.opacity.combined(with: .move(edge: .top)))
-                    .animation(reduceMotion ? nil : .spring(response: 0.42, dampingFraction: 0.86), value: agentChatAvailable)
-                }
 
-                recentSection
-                Spacer(minLength: 8)
+                        recentSection
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .scrollIndicators(.hidden)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
                 footer
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(.horizontal, 12)
-        .padding(.top, 14)
-        .padding(.bottom, 14)
+        .padding(.top, compactHeight ? 6 : 14)
+        .padding(.bottom, compactHeight ? 6 : 14)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: router.isSidebarOpen) { _, isOpen in
             guard isOpen else { return }
             showSkeleton = true
@@ -258,7 +276,7 @@ struct SidebarView: View {
                 Spacer(minLength: 0)
             }
             .foregroundStyle(.white)
-            .padding(.horizontal, 14).padding(.vertical, 12)
+            .padding(.horizontal, 14).padding(.vertical, compactHeight ? 8 : 12)
             .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
         .adaptiveGlassButtonStyle()
@@ -347,6 +365,7 @@ struct SidebarRow: View {
     let section: AppSection
     let isSelected: Bool
     let namespace: Namespace.ID
+    var compactHeight: Bool = false
     let action: () -> Void
 
     var body: some View {
@@ -362,7 +381,7 @@ struct SidebarRow: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 12)
+            .padding(.vertical, compactHeight ? 7 : 12)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 if isSelected {

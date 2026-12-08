@@ -14,8 +14,8 @@ struct AIBoosterView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+        AdaptiveScrollView(maxContentWidth: 1120) {
+            VStack(alignment: .leading, spacing: 18) {
                 PageHeader(eyebrow: "Performance", title: "AI Booster",
                            subtitle: "Measured on this iPad. The booster changes memory use and context size. It does not change how fast a model runs.")
                 controlsPanel
@@ -24,7 +24,6 @@ struct AIBoosterView: View {
                 systemPanel
                 resetPanel
             }
-            .padding(28)
         }
     }
 

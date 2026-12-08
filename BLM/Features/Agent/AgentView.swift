@@ -21,8 +21,8 @@ struct AgentView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
+        AdaptiveScrollView(maxContentWidth: 1080) {
+            VStack(alignment: .leading, spacing: 18) {
                 PageHeader(eyebrow: "Agent", title: "Agent mode",
                            subtitle: "One Leader plans and reviews. Builders carry out tasks, each on its own model. Agent Chat appears in the sidebar once the team is complete.")
                     .softAppear(delay: 0.03)
@@ -31,7 +31,6 @@ struct AgentView: View {
                     readyPanel.softAppear(delay: 0.22, distance: 14)
                 }
             }
-            .padding(28)
         }
         .sheet(isPresented: $showTeamEditor) {
             AgentTeamEditor()
@@ -161,7 +160,7 @@ struct AgentTeamEditor: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
+            AdaptiveScrollView(maxContentWidth: 980) {
                 VStack(alignment: .leading, spacing: 14) {
                     if installed.isEmpty {
                         Text("No models are installed. Download models in the Models screen first.")
@@ -187,7 +186,6 @@ struct AgentTeamEditor: View {
                         }
                     }
                 }
-                .padding(24)
             }
             .navigationTitle("Team")
             .navigationBarTitleDisplayMode(.inline)
