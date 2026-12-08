@@ -56,7 +56,7 @@ enum AppControlIntentGate {
         }
 
         let settingVerbs = [
-            "turn on ", "turn off ", "enable ", "disable ", "set ",
+            "turn on ", "turn off ", "turn ", "enable ", "disable ", "set ",
             "change ", "switch ", "increase ", "decrease ", "keep "
         ]
         let settingTargets = [
