@@ -27,7 +27,7 @@ packages:
     from: 3.1.1
   ZIPFoundation:
     url: https://github.com/weichsel/ZIPFoundation
-    exactVersion: 0.9.20
+    exactVersion: 0.9.21
 targets:
   BLM:
     type: application
