@@ -181,7 +181,7 @@ enum HubSearch {
     }
 
     private static func fetchWeightBytes(for repoID: String) async -> Int64? {
-        guard var components = URLComponents(string: "https://huggingface.co/api/models/\\(repoID)") else { return nil }
+        guard var components = URLComponents(string: "https://huggingface.co/api/models/\(repoID)") else { return nil }
         components.queryItems = [URLQueryItem(name: "blobs", value: "true")]
         guard let url = components.url else { return nil }
         var request = URLRequest(url: url)
