@@ -237,11 +237,11 @@ final class GenerationService: ObservableObject {
             ? BLMAppControl.instructions(installedModels: models.models.filter { models.isInstalled($0) })
             : ""
         let memoryInstructions = settings.memoryEnabled
-            ? "User-approved local memory notes (use only when relevant; do not infer or add new facts):\\n\\(String(settings.memoryNotes.prefix(2_000)))"
+            ? "User-approved local memory notes (use only when relevant; do not infer or add new facts):\n\(String(settings.memoryNotes.prefix(2_000)))"
             : ""
         let systemInstructions = [baseInstructions, settings.persona.instruction, memoryInstructions, appControlInstructions]
             .filter { !$0.isEmpty }
-            .joined(separator: "\\n\\n")
+            .joined(separator: "\n\n")
         let transcript = PromptBuilder.history(
             for: Array(conversation.messages.dropLast()),
             system: systemInstructions,
