@@ -59,6 +59,13 @@ struct GlassPanel<Content: View>: View {
                     .padding(.top, 1)
                     .allowsHitTesting(false)
             }
+            .overlay {
+                if interactive {
+                    FlowingGlow(cornerRadius: max(8, cornerRadius - 1), isActive: true)
+                        .padding(1)
+                }
+            }
+            .shadow(color: tint.opacity(interactive ? 0.12 : 0.0), radius: interactive ? 22 : 0, x: 0, y: 8)
             .shadow(color: .black.opacity(0.18), radius: 16, x: 0, y: 8)
     }
 }
