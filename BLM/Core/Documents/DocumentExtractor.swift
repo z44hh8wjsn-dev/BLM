@@ -470,6 +470,9 @@ enum DocumentExtractor {
             value = value.replacingOccurrences(of: entity, with: replacement)
         }
         return value
+            // XML element replacement inserts a separator after opening tags; remove that
+            // indentation when it follows a paragraph boundary.
+            .replacingOccurrences(of: #"\n[^\S\n]+"#, with: "\n", options: .regularExpression)
             .replacingOccurrences(of: #"[^\S\n]+\n"#, with: "\n", options: .regularExpression)
             .replacingOccurrences(of: #"\n{3,}"#, with: "\n\n", options: .regularExpression)
             .trimmingCharacters(in: .whitespacesAndNewlines)
