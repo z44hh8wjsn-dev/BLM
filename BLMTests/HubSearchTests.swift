@@ -69,6 +69,27 @@ final class HubSearchTests: XCTestCase {
         XCTAssertFalse(model.isRunnableHere)
     }
 
+
+    func testLFSMetadataProvidesDownloadSizeWhenSiblingSizeIsMissing() throws {
+        let json = #"[{"id":"org/Model-2B-4bit","library_name":"mlx","siblings":[{"rfilename":"model.safetensors","lfs":{"size":2400000000}}]}]"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let summary = try decoder.decode([HubSearch.Summary].self, from: Data(json.utf8))[0]
+        let model = ModelDefinition.fromHub(summary)
+        XCTAssertEqual(model.downloadSizeGB, 2.4, accuracy: 0.001)
+        XCTAssertEqual(model.sizeLabel, "~2.4 GB")
+    }
+
+    func testUnknownHubSizeIsShownAsUnavailableNotTiny() throws {
+        let json = #"[{"id":"org/Model-1B","siblings":[{"rfilename":"config.json"}]}]"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let summary = try decoder.decode([HubSearch.Summary].self, from: Data(json.utf8))[0]
+        let model = ModelDefinition.fromHub(summary)
+        XCTAssertFalse(model.sizeKnown)
+        XCTAssertEqual(model.sizeLabel, "Size unavailable")
+    }
+
     func testGatedFlagDecodesFromStringAndBool() throws {
         let json = #"[{"id":"a/b","gated":"auto","siblings":[]},{"id":"c/d","gated":false,"siblings":[]}]"#
         let decoder = JSONDecoder()
