@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import Combine
 import Vision
 import UIKit
 
@@ -125,6 +126,8 @@ final class CameraVisionService: NSObject, ObservableObject, AVCaptureVideoDataO
     }
 
     private func speakSceneChange(title: String, details: String) {
+        // Always interrupt stale narration as soon as the scene changes, even during cooldown.
+        stopSpeaking()
         guard isSpeakingEnabled, Date().timeIntervalSince(lastSpokenAt) > 2.5 else { return }
         lastSpokenAt = Date()
         stopSpeaking()
