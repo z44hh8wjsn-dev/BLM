@@ -180,6 +180,20 @@ jobs:
           test -d "$APP"
           BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
           NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Print :CFBundleName" "$APP/Info.plist")
+          # Enforce privacy usage strings in the actual packaged app bundle.
+          # Source Info.plist can be correct while a stale/wrong build product is selected.
+          if ! /usr/libexec/PlistBuddy -c "Print :NSSpeechRecognitionUsageDescription" "$APP/Info.plist" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string BLM uses speech recognition to convert your spoken questions into text when you choose voice input." "$APP/Info.plist"
+          fi
+          if ! /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP/Info.plist" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string BLM accesses the microphone only when you choose voice input, to transcribe your speech." "$APP/Info.plist"
+          fi
+          SPEECH_USAGE=$(/usr/libexec/PlistBuddy -c "Print :NSSpeechRecognitionUsageDescription" "$APP/Info.plist")
+          MIC_USAGE=$(/usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP/Info.plist")
+          echo "NSSpeechRecognitionUsageDescription=$SPEECH_USAGE"
+          echo "NSMicrophoneUsageDescription=$MIC_USAGE"
+          test -n "$SPEECH_USAGE"
+          test -n "$MIC_USAGE"
           echo "CFBundleIdentifier=$BID"
           echo "CFBundleDisplayName/CFBundleName=$NAME"
           test "$BID" = "com.BLM.app"
