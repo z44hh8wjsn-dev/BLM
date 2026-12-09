@@ -20,6 +20,7 @@ final class CameraVisionService: NSObject, ObservableObject, AVCaptureVideoDataO
     private let speechSynthesizer = AVSpeechSynthesizer()
     private var videoOutput = AVCaptureVideoDataOutput()
     private var lastAnalysis = Date.distantPast
+    private var forceNextAnalysis = false
     private var lastSceneKey = ""
     private var isConfigured = false
     private var isSpeakingEnabled = true
@@ -57,7 +58,7 @@ final class CameraVisionService: NSObject, ObservableObject, AVCaptureVideoDataO
     }
 
     func analyzeNow() {
-        lastAnalysis = .distantPast
+        visionQueue.async { [weak self] in self?.forceNextAnalysis = true }
     }
 
     private func configureAndStart() {
@@ -87,8 +88,9 @@ final class CameraVisionService: NSObject, ObservableObject, AVCaptureVideoDataO
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         let now = Date()
-        guard now.timeIntervalSince(lastAnalysis) >= 1.4,
+        guard (forceNextAnalysis || now.timeIntervalSince(lastAnalysis) >= 1.4),
               let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        forceNextAnalysis = false
         lastAnalysis = now
         DispatchQueue.main.async { self.isAnalyzing = true }
 
@@ -128,9 +130,8 @@ final class CameraVisionService: NSObject, ObservableObject, AVCaptureVideoDataO
     private func speakSceneChange(title: String, details: String) {
         // Always interrupt stale narration as soon as the scene changes, even during cooldown.
         stopSpeaking()
-        guard isSpeakingEnabled, Date().timeIntervalSince(lastSpokenAt) > 2.5 else { return }
+        guard isSpeakingEnabled else { return }
         lastSpokenAt = Date()
-        stopSpeaking()
         let summary = details.components(separatedBy: "\n").first ?? title
         let utterance = AVSpeechUtterance(string: "I see \(title). \(summary).")
         utterance.rate = AVSpeechUtteranceDefaultSpeechRate
