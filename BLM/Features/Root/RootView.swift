@@ -136,6 +136,7 @@ struct RootView: View {
             case .library: LibraryView()
             case .tools: AIToolsView()
             case .voice: VoiceView()
+            case .camera: CameraView()
             case .agent: AgentView()
             case .agentChat: AgentChatView()
             case .booster: AIBoosterView()
