@@ -45,6 +45,26 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Picker("Assistant style", selection: $settings.persona) {
+                        ForEach(AppSettings.Persona.allCases) { persona in
+                            Text(persona.title).tag(persona)
+                        }
+                    }
+                    Toggle("Use my local memory notes", isOn: $settings.memoryEnabled)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Memory notes")
+                        TextEditor(text: $settings.memoryNotes)
+                            .frame(minHeight: 90)
+                            .font(.system(size: 13))
+                    }
+                    Text("Only notes you write here are included in future chats. They stay on this iPad, are optional, and can be edited or cleared at any time.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                    Button("Clear memory notes", role: .destructive) { settings.memoryNotes = "" }
+                } header: {
+                    Text("Personalization and memory")
+                }
+
+                Section {
                     Picker("Default model", selection: $models.selectedModelID) {
                         ForEach(models.models.filter { models.isInstalled($0) }) { model in
                             Text(model.name).tag(model.id)
