@@ -216,6 +216,17 @@ jobs:
           path: BLM-unsigned.ipa
           if-no-files-found: error
 
+      - name: Package complete source ZIP
+        run: git archive --format=zip --output BLM-source-updated.zip HEAD
+
+      - name: Upload complete source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLM-source-updated
+          path: BLM-source-updated.zip
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Upload release logs
         if: always()
         uses: actions/upload-artifact@v4
