@@ -149,9 +149,16 @@ enum HubSearch {
         let summaries = try decoder.decode([Summary].self, from: data)
         guard !summaries.isEmpty else { return summaries }
 
-        // The /api/models search route can omit file sizes even when blobs=true is supplied.
-        // Fetch each model's metadata endpoint, but cap concurrency to avoid hammering the Hub.
-        let resolvedSizes = await withTaskGroup(of: (Int, Int64?).self, returning: [Int64?].self) { group in
+        // Return search results immediately. Detailed weight metadata is resolved separately
+        // by the view after the cards are visible, so slow per-repository requests never block
+        // the entire Hugging Face list.
+        return summaries
+    }
+
+    /// Resolves repository sizes after search results have already been rendered.
+    /// Results preserve input order; nil means Hugging Face did not expose usable size metadata.
+    static func resolveWeightBytes(for summaries: [Summary]) async -> [Int64?] {
+        await withTaskGroup(of: (Int, Int64?).self, returning: [Int64?].self) { group in
             var sizes = Array<Int64?>(repeating: nil, count: summaries.count)
             var nextIndex = 0
             let initialCount = min(4, summaries.count)
@@ -172,12 +179,6 @@ enum HubSearch {
             }
             return sizes
         }
-
-        var enriched = summaries
-        for index in enriched.indices {
-            enriched[index].weightBytesOverride = resolvedSizes[index]
-        }
-        return enriched
     }
 
     private static func fetchWeightBytes(for repoID: String) async -> Int64? {
