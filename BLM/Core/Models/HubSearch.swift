@@ -82,17 +82,30 @@ enum HubSearch {
         let gated: Gate?
         let tags: [String]?
         let siblings: [Sibling]?
+        let usedStorage: Int64?
+        var weightBytesOverride: Int64?
+
+        struct LFS: Decodable {
+            let size: Int64?
+        }
 
         struct Sibling: Decodable {
             let rfilename: String
             let size: Int64?
+            let lfs: LFS?
+
+            var actualSize: Int64 { lfs?.size ?? size ?? 0 }
         }
 
-        /// Total size of the weight files, when the index reports file sizes. Zero means unknown.
+        /// Total size of model weight files. LFS size is preferred because it is the
+        /// actual downloadable object size; zero means the Hub did not expose metadata.
         var weightBytes: Int64 {
-            (siblings ?? [])
-                .filter { $0.rfilename.hasSuffix(".safetensors") || $0.rfilename.hasSuffix(".gguf") }
-                .reduce(0) { $0 + ($1.size ?? 0) }
+            if let weightBytesOverride, weightBytesOverride > 0 { return weightBytesOverride }
+            let weightExtensions = [".safetensors", ".gguf", ".bin", ".pt", ".pth", ".ckpt", ".msgpack"]
+            let total = (siblings ?? [])
+                .filter { file in weightExtensions.contains(where: { file.rfilename.lowercased().hasSuffix($0) }) }
+                .reduce(Int64(0)) { $0 + $1.actualSize }
+            return total > 0 ? total : max(0, usedStorage ?? 0)
         }
 
         var isGGUF: Bool {
@@ -133,7 +146,57 @@ enum HubSearch {
 
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode([Summary].self, from: data)
+        let summaries = try decoder.decode([Summary].self, from: data)
+        guard !summaries.isEmpty else { return summaries }
+
+        // The /api/models search route can omit file sizes even when blobs=true is supplied.
+        // Fetch each model's metadata endpoint, but cap concurrency to avoid hammering the Hub.
+        let resolvedSizes = await withTaskGroup(of: (Int, Int64?).self, returning: [Int64?].self) { group in
+            var sizes = Array<Int64?>(repeating: nil, count: summaries.count)
+            var nextIndex = 0
+            let initialCount = min(4, summaries.count)
+            for _ in 0..<initialCount {
+                let index = nextIndex
+                nextIndex += 1
+                let repoID = summaries[index].id
+                group.addTask { (index, await fetchWeightBytes(for: repoID)) }
+            }
+            while let (index, size) = await group.next() {
+                sizes[index] = size
+                if nextIndex < summaries.count {
+                    let index = nextIndex
+                    nextIndex += 1
+                    let repoID = summaries[index].id
+                    group.addTask { (index, await fetchWeightBytes(for: repoID)) }
+                }
+            }
+            return sizes
+        }
+
+        var enriched = summaries
+        for index in enriched.indices {
+            enriched[index].weightBytesOverride = resolvedSizes[index]
+        }
+        return enriched
+    }
+
+    private static func fetchWeightBytes(for repoID: String) async -> Int64? {
+        guard var components = URLComponents(string: "https://huggingface.co/api/models/\\(repoID)") else { return nil }
+        components.queryItems = [URLQueryItem(name: "blobs", value: "true")]
+        guard let url = components.url else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 18
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            let detail = try decoder.decode(Summary.self, from: data)
+            return detail.weightBytes > 0 ? detail.weightBytes : nil
+        } catch {
+            return nil
+        }
     }
 }
 
