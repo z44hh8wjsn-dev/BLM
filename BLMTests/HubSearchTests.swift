@@ -80,6 +80,15 @@ final class HubSearchTests: XCTestCase {
         XCTAssertEqual(model.sizeLabel, "~2.4 GB")
     }
 
+    func testUsedStorageIsFallbackWhenWeightFileMetadataIsAbsent() throws {
+        let json = #"[{"id":"org/Model-1B","used_storage":1350000000,"siblings":[]}]"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let summary = try decoder.decode([HubSearch.Summary].self, from: Data(json.utf8))[0]
+        let model = ModelDefinition.fromHub(summary)
+        XCTAssertEqual(model.downloadSizeGB, 1.35, accuracy: 0.001)
+    }
+
     func testUnknownHubSizeIsShownAsUnavailableNotTiny() throws {
         let json = #"[{"id":"org/Model-1B","siblings":[{"rfilename":"config.json"}]}]"#
         let decoder = JSONDecoder()
