@@ -368,7 +368,7 @@ struct ModelsView: View {
     }
 
     private func modelCard(_ model: ModelDefinition) -> some View {
-        GlassPanel(interactive: models.selectedModelID == model.id, tint: Palette.frost) {
+        GlassPanel(tint: Palette.frost, interactive: models.selectedModelID == model.id) {
             VStack(alignment: .leading, spacing: 13) {
                 HStack(alignment: .top) {
                     NavigationLink(value: model) {
