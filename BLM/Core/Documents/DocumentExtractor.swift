@@ -331,26 +331,26 @@ enum DocumentExtractor {
         do {
             archive = try Archive(url: url, accessMode: .read)
         } catch {
-            throw Failure.unreadable("\\(name) is not a valid EPUB archive.")
+            throw Failure.unreadable("\(name) is not a valid EPUB archive.")
         }
         let entries = Array(archive).filter { $0.type == .file }
         guard entries.count <= 1_000 else { throw Failure.tooLarge(name) }
         guard let container = entries.first(where: { $0.path == "META-INF/container.xml" }) else {
-            throw Failure.unreadable("\\(name) has no EPUB container metadata.")
+            throw Failure.unreadable("\(name) has no EPUB container metadata.")
         }
         var budget = maxOfficeExpandedBytes
         let containerData = try readOfficeEntry(container, archive: archive, name: name, remainingBudget: &budget)
         let containerXML = String(decoding: containerData, as: UTF8.self)
         guard let packagePath = Self.xmlAttribute("full-path", in: containerXML),
               !packagePath.hasPrefix("/"), !packagePath.contains(".."), !packagePath.contains(":") else {
-            throw Failure.unreadable("\\(name) has an invalid EPUB package path.")
+            throw Failure.unreadable("\(name) has an invalid EPUB package path.")
         }
         guard let packageEntry = entries.first(where: { $0.path == packagePath }) else {
-            throw Failure.unreadable("\\(name) is missing its EPUB package document.")
+            throw Failure.unreadable("\(name) is missing its EPUB package document.")
         }
         let packageData = try readOfficeEntry(packageEntry, archive: archive, name: name, remainingBudget: &budget)
         let packageXML = String(decoding: packageData, as: UTF8.self)
-        let manifestItems = Self.regexCaptures(#"(?is)<item\\b[^>]*>"#, in: packageXML)
+        let manifestItems = Self.regexCaptures(#"(?is)(<item\b[^>]*>)"#, in: packageXML)
         var chapterPaths: [String: String] = [:]
         for item in manifestItems {
             guard let id = Self.xmlAttribute("id", in: item),
@@ -360,12 +360,12 @@ enum DocumentExtractor {
             let decoded = href.removingPercentEncoding ?? href
             let parts = decoded.split(separator: "/")
             guard !decoded.hasPrefix("/"), !decoded.contains(":"),
-                  !parts.contains(".."), !decoded.contains("\\\\") else { continue }
+                  !parts.contains(".."), !decoded.contains("\\") else { continue }
             let base = (packagePath as NSString).deletingLastPathComponent
             let fullPath = base.isEmpty ? decoded : (base as NSString).appendingPathComponent(decoded)
             chapterPaths[id] = fullPath
         }
-        let spineRefs = Self.regexCaptures(#"(?is)<itemref\\b[^>]*>"#, in: packageXML)
+        let spineRefs = Self.regexCaptures(#"(?is)(<itemref\b[^>]*>)"#, in: packageXML)
             .compactMap { Self.xmlAttribute("idref", in: $0) }
         guard !spineRefs.isEmpty else { throw Failure.noText(name, "The EPUB has no readable chapters.") }
         let entryByPath = Dictionary(uniqueKeysWithValues: entries.map { ($0.path, $0) })
@@ -375,11 +375,11 @@ enum DocumentExtractor {
             let data = try readOfficeEntry(entry, archive: archive, name: name, remainingBudget: &budget)
             let html = String(decoding: data, as: UTF8.self)
             let text = Self.stripHTML(html)
-                .replacingOccurrences(of: #"\\s+"#, with: " ", options: .regularExpression)
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
-            if !text.isEmpty { chapters.append("Chapter \\(index + 1)\\n\\(text)") }
+            if !text.isEmpty { chapters.append("Chapter \(index + 1)\n\(text)") }
         }
-        let output = chapters.joined(separator: "\\n\\n")
+        let output = chapters.joined(separator: "\n\n")
         guard !output.isEmpty else { throw Failure.noText(name, "No readable EPUB chapter text was found.") }
         return Extraction(kind: "EPUB book", text: String(output.prefix(maxStoredCharacters)),
                           note: "Book chapters were extracted locally in reading order. Images, layout, footnotes, and embedded media are not reconstructed.")
@@ -387,7 +387,7 @@ enum DocumentExtractor {
 
     private static func xmlAttribute(_ name: String, in tag: String) -> String? {
         let escaped = NSRegularExpression.escapedPattern(for: name)
-        return Self.regexCaptures("(?is)\\\\b" + escaped + "\\\\s*=\\\\s*[\\\"']([^\\\"']+)[\\\"']", in: tag).first
+        return Self.regexCaptures("(?is)\\b" + escaped + "\\s*=\\s*[\"']([^\"']+)[\"']", in: tag).first
     }
 
     // MARK: - Office Open XML
