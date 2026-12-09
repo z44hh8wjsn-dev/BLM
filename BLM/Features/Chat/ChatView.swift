@@ -148,6 +148,11 @@ struct ChatView: View {
                         store.clearMessages(conversation.id)
                     } label: { Label("Clear conversation", systemImage: "trash") }
                     Button {
+                        if let branchID = store.branch(conversation.id) {
+                            router.openConversation(branchID)
+                        }
+                    } label: { Label("Branch conversation", systemImage: "arrow.triangle.branch") }
+                    Button {
                         router.startNewConversation()
                     } label: { Label("New conversation", systemImage: "square.and.pencil") }
                 } label: {
