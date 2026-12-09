@@ -108,11 +108,12 @@ struct RootView: View {
                 auditCurrentScreen(router.section)
             }
         }
-        .alert("BLM may not have closed normally", isPresented: $crashMonitor.showRecoveryNotice) {
+        .alert("BLM detected a possible crash or abnormal exit", isPresented: $crashMonitor.showRecoveryNotice) {
+            Button("Review report") { router.openAutoBugReport(crashMonitor.recoveryDraft) }
             Button("Copy diagnostics") { crashMonitor.copyDiagnostics() }
             Button("Dismiss", role: .cancel) { }
         } message: {
-            Text("The previous BLM session did not record a normal termination. This can happen after a crash or an iPadOS memory-pressure termination. BLM cannot read the system crash report, but you can copy basic session diagnostics for a bug report.")
+            Text("BLM checks for an unclean previous session and also receives crash diagnostics from iPadOS through MetricKit when they become available. Reports may be delayed; force-quits and memory-pressure terminations can look similar.")
         }
     }
 
@@ -393,11 +394,19 @@ struct SidebarView: View {
         .padding(12)
         .background {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color.white.opacity(0.045))
+                .fill(Color.white.opacity(0.025))
+                .liquidGlass(cornerRadius: 16)
         }
         .overlay {
             RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7)
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [.white.opacity(0.28), .white.opacity(0.045)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 0.8
+                )
         }
         .staggered(index: 12, visible: open)
     }

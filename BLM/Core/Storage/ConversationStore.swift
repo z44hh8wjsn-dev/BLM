@@ -100,6 +100,20 @@ final class ConversationStore: ObservableObject {
         update(id) { $0.messages.removeAll() }
     }
 
+    /// Creates an independent local copy so the user can explore an alternate direction.
+    @discardableResult
+    func branch(_ id: UUID) -> UUID? {
+        guard let source = conversation(id) else { return nil }
+        var copy = source
+        copy.id = UUID()
+        copy.title = String((source.title + " · Branch").prefix(64))
+        copy.createdAt = Date()
+        copy.updatedAt = Date()
+        conversations.append(copy)
+        persist()
+        return copy.id
+    }
+
     func deleteAll() {
         conversations.removeAll()
         persist()

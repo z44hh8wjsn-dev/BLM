@@ -18,7 +18,7 @@ final class GenerationService: ObservableObject {
     @Published private(set) var isThinking = false
     /// Published so views refresh when a reply starts or ends. A computed property would not notify them.
     @Published private(set) var isGenerating = false {
-        didSet { UIApplication.shared.isIdleTimerDisabled = isGenerating }
+        didSet { ActivityIdleTimer.shared.setActive("chat", isActive: isGenerating) }
     }
     /// MLX's active memory in bytes, read after the last reply. Shown on the AI Booster dashboard.
     @Published private(set) var lastMLXActiveBytes = 0
@@ -28,16 +28,36 @@ final class GenerationService: ObservableObject {
     private let models: ModelManager
     private let settings: AppSettings
     private let engine: InferenceEngine
+    private let router: AppRouter
     private let llamaEngine = LlamaEngine()
+    private var allowAppControlForActiveTurn = false
 
     let booster: AIBooster
 
-    init(store: ConversationStore, models: ModelManager, settings: AppSettings, engine: InferenceEngine, booster: AIBooster) {
+    init(store: ConversationStore, models: ModelManager, settings: AppSettings,
+         engine: InferenceEngine, booster: AIBooster, router: AppRouter) {
         self.store = store
         self.models = models
         self.settings = settings
         self.engine = engine
         self.booster = booster
+        self.router = router
+    }
+
+    private func processAppControl(_ raw: String) -> String {
+        BLMAppControl.process(
+            raw,
+            enabled: settings.aiAppControlEnabled && allowAppControlForActiveTurn,
+            router: router,
+            models: models,
+            settings: settings
+        )
+    }
+
+    private func offloadModelsAfterTurnIfNeeded() async {
+        guard settings.autoOffloadModels else { return }
+        await engine.unload()
+        await llamaEngine.unload()
     }
 
     func send(_ text: String, attachments: [AttachedDocument], in conversationID: UUID) {
@@ -131,6 +151,7 @@ final class GenerationService: ObservableObject {
                 try Task.checkCancellation()
                 raw += piece
             }
+            if settings.autoOffloadModels { await llamaEngine.unload() }
             return AgentPlanParser.visibleText(raw)
         }
 
@@ -166,11 +187,13 @@ final class GenerationService: ObservableObject {
         if decision.mode.unloadsAfterReply {
             await engine.unload()
         }
+        if settings.autoOffloadModels { await engine.unload() }
         return AgentPlanParser.visibleText(raw)
     }
 
     /// Releases any model retained between sequential Agent Mode steps.
     func releaseAgentModel() async {
+        guard settings.autoOffloadModels else { return }
         await engine.unload()
         await llamaEngine.unload()
     }
@@ -204,12 +227,24 @@ final class GenerationService: ObservableObject {
             $0.messages.append(placeholder)
         }
         guard let conversation = store.conversation(conversationID) else { return }
+        let latestUserMessage = conversation.messages.dropLast().last(where: { $0.role == .user })?.text ?? ""
+        allowAppControlForActiveTurn = AppControlIntentGate.allowsAction(for: latestUserMessage)
 
         let availableProjector = model.sourceFormat == "GGUF" ? models.projectorURL(for: model) : nil
         let visionEnabled = model.sourceFormat == "GGUF" ? availableProjector != nil : model.supportsVision
+        let baseInstructions = settings.systemInstructions.replacingOccurrences(of: "{model}", with: model.name)
+        let appControlInstructions = settings.aiAppControlEnabled && allowAppControlForActiveTurn
+            ? BLMAppControl.instructions(installedModels: models.models.filter { models.isInstalled($0) })
+            : ""
+        let memoryInstructions = settings.memoryEnabled
+            ? "User-approved local memory notes (use only when relevant; do not infer or add new facts):\n\(String(settings.memoryNotes.prefix(2_000)))"
+            : ""
+        let systemInstructions = [baseInstructions, settings.persona.instruction, memoryInstructions, appControlInstructions]
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n\n")
         let transcript = PromptBuilder.history(
             for: Array(conversation.messages.dropLast()),
-            system: settings.systemInstructions.replacingOccurrences(of: "{model}", with: model.name),
+            system: systemInstructions,
             characterBudget: Int(Double(settings.contextBudget) * booster.decision(modelGB: model.downloadSizeGB, mlxActiveBytes: 0).mode.contextScale),
             visionEnabled: visionEnabled)
         let ggufProjector = transcript.contains(where: { !$0.images.isEmpty }) ? availableProjector : nil
@@ -234,6 +269,7 @@ final class GenerationService: ObservableObject {
             isGenerating = false
             activeConversationID = nil
             isThinking = false
+            allowAppControlForActiveTurn = false
         }
         var raw = ""
         var lastFlush = Date.distantPast
@@ -275,12 +311,14 @@ final class GenerationService: ObservableObject {
                     }
                 }
                 let interrupted = Task.isCancelled
-                write(raw, placeholderID: placeholderID, in: conversationID, persist: true, interrupted: interrupted)
+                let finalText = processAppControl(raw)
+                write(finalText, placeholderID: placeholderID, in: conversationID, persist: true, interrupted: interrupted)
                 status = .idle
                 let memoryDecision = booster.decision(modelGB: model.downloadSizeGB, mlxActiveBytes: 0)
                 if memoryDecision.mode.unloadsAfterReply {
                     await llamaEngine.unload()
                 }
+                await offloadModelsAfterTurnIfNeeded()
                 if !interrupted { Haptics.success() }
                 return
             }
@@ -326,16 +364,20 @@ final class GenerationService: ObservableObject {
                                generateSeconds: completion.generateTime,
                                promptSeconds: completion.promptTime)
             }
-            write(raw, placeholderID: placeholderID, in: conversationID, persist: true, interrupted: interrupted)
+            let finalText = processAppControl(raw)
+            write(finalText, placeholderID: placeholderID, in: conversationID, persist: true, interrupted: interrupted)
             status = .idle
             if decision.mode.unloadsAfterReply {
                 await engine.unload()
             }
+            await offloadModelsAfterTurnIfNeeded()
             if !interrupted { Haptics.success() }
         } catch is CancellationError {
             write(raw, placeholderID: placeholderID, in: conversationID, persist: true, interrupted: true)
+            await offloadModelsAfterTurnIfNeeded()
             status = .idle
         } catch {
+            await offloadModelsAfterTurnIfNeeded()
             let message = error.localizedDescription
             let diagnosis = AutoErrorDetector.diagnose(message)
             store.update(conversationID) { conversation in
@@ -357,7 +399,7 @@ final class GenerationService: ObservableObject {
 
     private func write(_ raw: String, placeholderID: UUID, in conversationID: UUID,
                        persist: Bool, interrupted: Bool = false) {
-        let result = ThinkingFilter.process(raw)
+        let result = ThinkingFilter.process(BLMAppControl.visiblePartial(raw))
         isThinking = result.isThinking
         store.update(conversationID, persist: persist) { conversation in
             guard let index = conversation.messages.firstIndex(where: { $0.id == placeholderID }) else { return }

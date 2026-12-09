@@ -1,22 +1,72 @@
 import SwiftUI
 
-/// Quiet content surface. Interactive controls use the native Liquid Glass system separately.
+/// Reusable Liquid Glass surface for cards, panels and grouped information.
 struct GlassPanel<Content: View>: View {
     var cornerRadius: CGFloat = 22
     var padding: CGFloat = 18
+    var tint: Color = .white
+    var interactive = false
     @ViewBuilder var content: Content
 
     var body: some View {
         content
             .padding(padding)
             .background {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(Color.white.opacity(0.045))
+                ZStack {
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(Color.white.opacity(0.025))
+                    RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color.white.opacity(0.105),
+                                    Color.clear,
+                                    tint.opacity(0.045)
+                                ],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
+                }
+                .liquidGlass(cornerRadius: cornerRadius, interactive: interactive)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.075), lineWidth: 0.7)
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.30),
+                                tint.opacity(0.17),
+                                Color.white.opacity(0.045)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.8
+                    )
             }
+            .overlay(alignment: .top) {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [.white.opacity(0.38), .white.opacity(0.12), .clear],
+                            startPoint: .leading,
+                            endPoint: .trailing
+                        )
+                    )
+                    .frame(height: 1)
+                    .padding(.horizontal, cornerRadius * 0.72)
+                    .padding(.top, 1)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                if interactive {
+                    FlowingGlow(cornerRadius: max(8, cornerRadius - 1), isActive: true)
+                        .padding(1)
+                }
+            }
+            .shadow(color: tint.opacity(interactive ? 0.12 : 0.0), radius: interactive ? 22 : 0, x: 0, y: 8)
+            .shadow(color: .black.opacity(0.18), radius: 16, x: 0, y: 8)
     }
 }
 

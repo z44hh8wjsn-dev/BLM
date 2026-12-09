@@ -10,8 +10,8 @@ settings:
     SWIFT_EMIT_LOC_STRINGS: YES
     TARGETED_DEVICE_FAMILY: "2"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
-    MARKETING_VERSION: "1.0.0"
-    CURRENT_PROJECT_VERSION: "1"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "2"
 packages:
   MLXSwiftLM:
     url: https://github.com/ml-explore/mlx-swift-lm
@@ -25,6 +25,9 @@ packages:
   LlamaSwift:
     url: https://github.com/mattt/llama.swift
     from: 3.1.1
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation
+    exactVersion: 0.9.21
 targets:
   BLM:
     type: application
@@ -46,6 +49,8 @@ targets:
         product: Tokenizers
       - package: LlamaSwift
         product: LlamaSwift
+      - package: ZIPFoundation
+        product: ZIPFoundation
     info:
       path: BLM/Info.plist
     entitlements:
@@ -54,6 +59,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.BLM.app
         PRODUCT_NAME: BLM
+        MARKETING_VERSION: "2.0.0"
+        CURRENT_PROJECT_VERSION: "2"
+        INFOPLIST_KEY_CFBundleDisplayName: BLM
         GENERATE_INFOPLIST_FILE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGN_STYLE: Automatic
@@ -71,6 +79,7 @@ targets:
     sources:
       - path: BLMTests
       - path: BLM/Core/Generation/PromptBuilder.swift
+      - path: BLM/Core/Generation/AppControlIntentGate.swift
       - path: BLM/Core/Generation/AutoErrorDetector.swift
       - path: BLM/Core/Generation/ScreenErrorHeuristics.swift
       - path: BLM/Core/Storage/ConversationStore.swift
@@ -98,6 +107,8 @@ targets:
     dependencies:
       - package: SwiftHuggingFace
         product: HuggingFace
+      - package: ZIPFoundation
+        product: ZIPFoundation
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

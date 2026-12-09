@@ -66,6 +66,20 @@ final class ConversationStoreTests: XCTestCase {
         XCTAssertNil(store.conversation(id))
     }
 
+    func testBranchCreatesIndependentConversationCopy() {
+        let store = temporaryStore()
+        let original = store.create(modelID: "llama32-1b")
+        store.rename(original, to: "Research")
+        store.update(original) { $0.messages.append(ChatMessageRecord(role: .user, text: "first prompt")) }
+        let branch = store.branch(original)
+        XCTAssertNotNil(branch)
+        XCTAssertNotEqual(branch, original)
+        XCTAssertEqual(store.conversation(branch!)?.title, "Research · Branch")
+        store.update(branch!) { $0.messages.append(ChatMessageRecord(role: .user, text: "alternate path")) }
+        XCTAssertEqual(store.conversation(original)?.messages.count, 1)
+        XCTAssertEqual(store.conversation(branch!)?.messages.count, 2)
+    }
+
     func testSearchMatchesTitleAndMessages() {
         let store = temporaryStore()
         let first = store.create(modelID: nil)

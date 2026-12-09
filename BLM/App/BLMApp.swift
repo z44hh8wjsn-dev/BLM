@@ -17,16 +17,17 @@ struct BLMApp: App {
 
     init() {
         let settings = AppSettings()
+        let router = AppRouter()
         let engine = InferenceEngine()
         let store = ConversationStore()
         let models = ModelManager()
         let booster = AIBooster()
         let generation = GenerationService(store: store, models: models, settings: settings,
-                                           engine: engine, booster: booster)
+                                           engine: engine, booster: booster, router: router)
         let agentChats = AgentChatStore()
         let orchestrator = AgentOrchestrator(models: models, chats: agentChats, generation: generation)
         _settings = StateObject(wrappedValue: settings)
-        _router = StateObject(wrappedValue: AppRouter())
+        _router = StateObject(wrappedValue: router)
         _store = StateObject(wrappedValue: store)
         _models = StateObject(wrappedValue: models)
         _booster = StateObject(wrappedValue: booster)

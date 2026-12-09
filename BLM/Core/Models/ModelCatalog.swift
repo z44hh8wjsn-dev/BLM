@@ -67,7 +67,8 @@ struct ModelDefinition: Identifiable, Hashable, Codable, Sendable {
     }
 
     var sizeLabel: String {
-        downloadSizeGB < 0.1 ? "<0.1 GB" : String(format: "~%.1f GB", downloadSizeGB)
+        guard sizeKnown else { return "Size unavailable" }
+        return downloadSizeGB < 0.1 ? "<0.1 GB" : String(format: "~%.1f GB", downloadSizeGB)
     }
 
     var huggingFaceURL: URL? {

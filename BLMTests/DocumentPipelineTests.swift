@@ -1,7 +1,33 @@
+import Foundation
 import XCTest
 
 /// Tests for the parts of the document pipeline that do not need a device, a model, or real files.
 final class DocumentPipelineTests: XCTestCase {
+    func testUnknownTextDecoderAcceptsUTF8Text() {
+        let bytes = Data("Plain text from a custom extension".utf8)
+        XCTAssertEqual(DocumentExtractor.decodeUnknownText(bytes), "Plain text from a custom extension")
+    }
+
+    func testUnknownTextDecoderAcceptsUTF16BOM() {
+        var bytes = Data([0xFF, 0xFE])
+        bytes.append("Notes".data(using: .utf16LittleEndian)!)
+        XCTAssertEqual(DocumentExtractor.decodeUnknownText(bytes), "Notes")
+    }
+
+    func testUnknownTextDecoderRejectsBinaryData() {
+        XCTAssertNil(DocumentExtractor.decodeUnknownText(Data([0x00, 0x01, 0xFF, 0x00, 0x7F])))
+    }
+
+    func testOfficeXMLTextDecoderFlattensParagraphsAndEntities() {
+        let xml = "<w:p><w:r><w:t>Hello &amp; welcome</w:t></w:r></w:p><w:p><w:r><w:t>Second line</w:t></w:r></w:p>"
+        XCTAssertEqual(DocumentExtractor.decodeOfficeXMLText(xml), "Hello & welcome\nSecond line")
+    }
+
+    func testOfficeImportExtensionsAreExplicit() {
+        XCTAssertEqual(DocumentExtractor.officeExtensions, ["docx", "xlsx", "pptx"])
+        XCTAssertEqual(DocumentExtractor.unsupportedExtensions, ["doc", "xls", "ppt"])
+    }
+
     func testCSVKeepsQuotedCommasAndEscapedQuotes() {
         let rows = DocumentExtractor.parseCSV("name,note\n\"Smith, J\",\"said \"\"hi\"\"\"\nA,B\n")
         XCTAssertEqual(rows.count, 3)

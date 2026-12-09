@@ -11,7 +11,7 @@ final class AgentOrchestrator: ObservableObject {
     private static let builderTokenLimit = 800
 
     @Published private(set) var isRunning = false {
-        didSet { UIApplication.shared.isIdleTimerDisabled = isRunning }
+        didSet { ActivityIdleTimer.shared.setActive("agent", isActive: isRunning) }
     }
     @Published private(set) var activity: [AgentActivity] = []
     @Published private(set) var notice: String?

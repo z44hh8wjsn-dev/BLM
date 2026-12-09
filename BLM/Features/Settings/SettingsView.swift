@@ -38,17 +38,30 @@ struct SettingsView: View {
                         Text("Accent")
                         Spacer()
                         ForEach(AppSettings.Accent.allCases) { accent in
-                            Circle()
-                                .fill(accent.color)
-                                .frame(width: 26, height: 26)
-                                .overlay(Circle().strokeBorder(.white, lineWidth: settings.accent == accent ? 2.5 : 0))
-                                .onTapGesture {
-                                    withAnimation(.spring(response: 0.3)) { settings.accent = accent }
-                                    Haptics.tap()
-                                }
+                            accentButton(for: accent)
                         }
                     }
                     Toggle("Reduce animations", isOn: $settings.reduceAnimations)
+                }
+
+                Section {
+                    Picker("Assistant style", selection: $settings.persona) {
+                        ForEach(AppSettings.Persona.allCases) { persona in
+                            Text(persona.title).tag(persona)
+                        }
+                    }
+                    Toggle("Use my local memory notes", isOn: $settings.memoryEnabled)
+                    VStack(alignment: .leading, spacing: 7) {
+                        Text("Memory notes")
+                        TextEditor(text: $settings.memoryNotes)
+                            .frame(minHeight: 90)
+                            .font(.system(size: 13))
+                    }
+                    Text("Only notes you write here are included in future chats. They stay on this iPad, are optional, and can be edited or cleared at any time.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                    Button("Clear memory notes", role: .destructive) { settings.memoryNotes = "" }
+                } header: {
+                    Text("Personalization and memory")
                 }
 
                 Section {
@@ -80,6 +93,16 @@ struct SettingsView: View {
                     Text("AI")
                 } footer: {
                     Text("Longer history and replies need more memory. On 6 GB iPads, keep these near the defaults if replies slow down or fail.")
+                }
+
+                Section {
+                    Toggle("Allow AI to control BLM", isOn: $settings.aiAppControlEnabled)
+                    Toggle("Keep screen awake during AI tasks", isOn: $settings.keepScreenAwakeDuringAIWork)
+                    Toggle("Automatically offload models after replies", isOn: $settings.autoOffloadModels)
+                } header: {
+                    Text("AI automation")
+                } footer: {
+                    Text("AI control is limited to BLM navigation and selected non-destructive settings. Auto offload frees model memory after each reply; the next request loads the selected model again.")
                 }
 
                 Section {
@@ -133,6 +156,29 @@ struct SettingsView: View {
         }
     }
 
+    private func accentButton(for accent: AppSettings.Accent) -> some View {
+        Button {
+            selectAccent(accent)
+        } label: {
+            Circle()
+                .fill(accent.color)
+                .frame(width: 26, height: 26)
+                .overlay {
+                    Circle().strokeBorder(.white, lineWidth: settings.accent == accent ? 2.5 : 0)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(accent.id) accent")
+        .accessibilityAddTraits(settings.accent == accent ? .isSelected : [])
+    }
+
+    private func selectAccent(_ accent: AppSettings.Accent) {
+        withAnimation(.spring(response: 0.3)) {
+            settings.accent = accent
+        }
+        Haptics.tap()
+    }
+
     static var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
     }
@@ -148,6 +194,7 @@ struct LicensesView: View {
         ("MLX Swift LM", "MIT License · github.com/ml-explore/mlx-swift-lm"),
         ("swift-huggingface", "Apache 2.0 · github.com/huggingface/swift-huggingface"),
         ("swift-transformers", "Apache 2.0 · github.com/huggingface/swift-transformers"),
+        ("ZIPFoundation", "MIT License · github.com/weichsel/ZIPFoundation"),
     ]
 
     var body: some View {

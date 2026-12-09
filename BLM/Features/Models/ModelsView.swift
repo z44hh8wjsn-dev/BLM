@@ -9,6 +9,7 @@ struct ModelsView: View {
     @State private var fitFilter: FitFilter = .usable
     @State private var hubResults: [ModelDefinition] = []
     @State private var hubStatus: HubStatus = .idle
+    @State private var isResolvingSizes = false
     @State private var showImporter = false
     @State private var importError: String?
     @State private var pendingDelete: ModelDefinition?
@@ -140,6 +141,7 @@ struct ModelsView: View {
     // MARK: - Search
 
     private func runHubSearch() async {
+        isResolvingSizes = false
         guard let format = source.format else {
             hubResults = []
             hubStatus = .loaded(0)
@@ -151,18 +153,34 @@ struct ModelsView: View {
             return
         }
         hubStatus = .loading
+        hubResults = []
         // Debounce: when the query changes, this task is cancelled before the request is sent.
         try? await Task.sleep(for: .milliseconds(450))
         guard !Task.isCancelled else { return }
         do {
             let summaries = try await HubSearch.search(query.trimmingCharacters(in: .whitespaces), format: format, sort: sort)
             guard !Task.isCancelled else { return }
+
+            // Render the model cards immediately. Size lookups are a separate, best-effort
+            // enrichment pass and must never hold the whole list behind a loading screen.
             hubResults = summaries.map(ModelDefinition.fromHub)
             hubStatus = .loaded(hubResults.count)
+            guard !summaries.isEmpty else { return }
+
+            isResolvingSizes = true
+            let resolvedSizes = await HubSearch.resolveWeightBytes(for: summaries)
+            guard !Task.isCancelled else { return }
+            for index in hubResults.indices where index < resolvedSizes.count {
+                if let bytes = resolvedSizes[index], bytes > 0 {
+                    hubResults[index].downloadSizeGB = Double(bytes) / 1_000_000_000
+                }
+            }
+            isResolvingSizes = false
         } catch {
             guard !Task.isCancelled else { return }
             hubResults = []
             hubStatus = .failed(error.localizedDescription)
+            isResolvingSizes = false
         }
     }
 
@@ -205,6 +223,8 @@ struct ModelsView: View {
             }
         }
         .pickerStyle(.segmented)
+        .padding(4)
+        .liquidGlass(cornerRadius: 16, interactive: true)
     }
 
     private var searchRow: some View {
@@ -272,8 +292,14 @@ struct ModelsView: View {
             if list.isEmpty {
                 hint("No models match these filters.")
             }
-            ForEach(list) { model in
-                modelCard(model).transition(.opacity.combined(with: .move(edge: .bottom)))
+            SystemGlassContainer(spacing: 18) {
+                VStack(spacing: 12) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { index, model in
+                        modelCard(model)
+                            .softAppear(delay: 0.025 + Double(index) * 0.025, distance: 14, scale: 0.985)
+                            .transition(BLMTransitions.glass)
+                    }
+                }
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: list.map(\.id))
@@ -295,8 +321,14 @@ struct ModelsView: View {
                 if count == 0 {
                     hint(query.isEmpty ? "No models were returned." : "No models matched “\(query)”.")
                 } else {
-                    ForEach(hubResults) { model in
-                        modelCard(model).transition(.opacity.combined(with: .move(edge: .bottom)))
+                    SystemGlassContainer(spacing: 18) {
+                        VStack(spacing: 12) {
+                            ForEach(Array(hubResults.enumerated()), id: \.element.id) { index, model in
+                                modelCard(model)
+                                    .softAppear(delay: 0.025 + Double(index) * 0.025, distance: 14, scale: 0.985)
+                                    .transition(BLMTransitions.glass)
+                            }
+                        }
                     }
                 }
             case .failed(let message):
@@ -318,6 +350,13 @@ struct ModelsView: View {
                 .font(.system(size: 10, weight: .bold)).tracking(1.6)
                 .foregroundStyle(.white.opacity(0.42))
             Spacer()
+            if isResolvingSizes {
+                HStack(spacing: 5) {
+                    ProgressView().controlSize(.mini)
+                    Text("Resolving sizes").font(.system(size: 10)).foregroundStyle(Palette.secondaryText)
+                }
+                .transition(.opacity)
+            }
             Menu {
                 Picker("Sort", selection: $sort) {
                     ForEach(HubSearch.Sort.allCases) { option in
@@ -354,7 +393,7 @@ struct ModelsView: View {
     }
 
     private func modelCard(_ model: ModelDefinition) -> some View {
-        GlassPanel {
+        GlassPanel(tint: Palette.frost, interactive: models.selectedModelID == model.id) {
             VStack(alignment: .leading, spacing: 13) {
                 HStack(alignment: .top) {
                     NavigationLink(value: model) {
@@ -374,7 +413,7 @@ struct ModelsView: View {
                     HStack(spacing: 7) {
                         chip(model.parameterCount)
                         chip(model.quantization)
-                        chip(model.sizeKnown ? model.sizeLabel : "Size unknown")
+                        chip(model.sizeLabel)
                         chip(device.fit(for: model).label)
                         chip(model.sourceFormat ?? "MLX")
                         if let tag = model.pipelineTag { chip(tag) }
@@ -469,7 +508,7 @@ struct ModelsView: View {
                             Image(systemName: "arrow.down.circle.fill")
                             Text("Download model")
                             Spacer()
-                            Text(model.sizeKnown ? model.sizeLabel : "Size unknown")
+                            Text(model.sizeLabel)
                                 .foregroundStyle(.white.opacity(0.55))
                         }
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)

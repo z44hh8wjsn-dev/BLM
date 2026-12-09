@@ -1,7 +1,7 @@
 import Foundation
 
-/// Searches the public Hugging Face model index. Only the search text, format filter and sort order are sent.
-/// Results are summaries. Compatibility is judged from their metadata, and confirmed after download.
+/// Searches the public Hugging Face model index, then resolves downloadable weight sizes from each model's metadata endpoint.
+/// Compatibility is judged from the available metadata and confirmed after download.
 enum HubSearch {
     enum Format: String, CaseIterable, Identifiable {
         case any = "All"
@@ -82,17 +82,30 @@ enum HubSearch {
         let gated: Gate?
         let tags: [String]?
         let siblings: [Sibling]?
+        let usedStorage: Int64?
+        var weightBytesOverride: Int64?
+
+        struct LFS: Decodable {
+            let size: Int64?
+        }
 
         struct Sibling: Decodable {
             let rfilename: String
             let size: Int64?
+            let lfs: LFS?
+
+            var actualSize: Int64 { lfs?.size ?? size ?? 0 }
         }
 
-        /// Total size of the weight files, when the index reports file sizes. Zero means unknown.
+        /// Total size of model weight files. LFS size is preferred because it is the
+        /// actual downloadable object size; zero means the Hub did not expose metadata.
         var weightBytes: Int64 {
-            (siblings ?? [])
-                .filter { $0.rfilename.hasSuffix(".safetensors") || $0.rfilename.hasSuffix(".gguf") }
-                .reduce(0) { $0 + ($1.size ?? 0) }
+            if let weightBytesOverride, weightBytesOverride > 0 { return weightBytesOverride }
+            let weightExtensions = [".safetensors", ".gguf", ".bin", ".pt", ".pth", ".ckpt", ".msgpack"]
+            let total = (siblings ?? [])
+                .filter { file in weightExtensions.contains(where: { file.rfilename.lowercased().hasSuffix($0) }) }
+                .reduce(Int64(0)) { $0 + $1.actualSize }
+            return total > 0 ? total : max(0, usedStorage ?? 0)
         }
 
         var isGGUF: Bool {
@@ -133,7 +146,58 @@ enum HubSearch {
 
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        return try decoder.decode([Summary].self, from: data)
+        let summaries = try decoder.decode([Summary].self, from: data)
+        guard !summaries.isEmpty else { return summaries }
+
+        // Return search results immediately. Detailed weight metadata is resolved separately
+        // by the view after the cards are visible, so slow per-repository requests never block
+        // the entire Hugging Face list.
+        return summaries
+    }
+
+    /// Resolves repository sizes after search results have already been rendered.
+    /// Results preserve input order; nil means Hugging Face did not expose usable size metadata.
+    static func resolveWeightBytes(for summaries: [Summary]) async -> [Int64?] {
+        await withTaskGroup(of: (Int, Int64?).self, returning: [Int64?].self) { group in
+            var sizes = Array<Int64?>(repeating: nil, count: summaries.count)
+            var nextIndex = 0
+            let initialCount = min(4, summaries.count)
+            for _ in 0..<initialCount {
+                let index = nextIndex
+                nextIndex += 1
+                let repoID = summaries[index].id
+                group.addTask { (index, await fetchWeightBytes(for: repoID)) }
+            }
+            while let (index, size) = await group.next() {
+                sizes[index] = size
+                if nextIndex < summaries.count {
+                    let index = nextIndex
+                    nextIndex += 1
+                    let repoID = summaries[index].id
+                    group.addTask { (index, await fetchWeightBytes(for: repoID)) }
+                }
+            }
+            return sizes
+        }
+    }
+
+    private static func fetchWeightBytes(for repoID: String) async -> Int64? {
+        guard var components = URLComponents(string: "https://huggingface.co/api/models/\(repoID)") else { return nil }
+        components.queryItems = [URLQueryItem(name: "blobs", value: "true")]
+        guard let url = components.url else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 18
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            let detail = try decoder.decode(Summary.self, from: data)
+            return detail.weightBytes > 0 ? detail.weightBytes : nil
+        } catch {
+            return nil
+        }
     }
 }
 

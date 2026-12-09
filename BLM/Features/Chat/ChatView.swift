@@ -125,8 +125,20 @@ struct ChatView: View {
                     Image(systemName: "chevron.down").font(.system(size: 10, weight: .bold)).opacity(0.5)
                 }
                 .padding(.horizontal, 14).padding(.vertical, 10)
-                .background(.white.opacity(0.08), in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.1)))
+                .background {
+                    Capsule().fill(Color.white.opacity(0.035))
+                        .liquidGlass(in: Capsule(), interactive: true)
+                }
+                .overlay {
+                    Capsule().strokeBorder(
+                        LinearGradient(
+                            colors: [.white.opacity(0.30), .white.opacity(0.045)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        lineWidth: 0.75
+                    )
+                }
             }
             .buttonStyle(PressableButtonStyle())
 
@@ -135,6 +147,11 @@ struct ChatView: View {
                     Button(role: .destructive) {
                         store.clearMessages(conversation.id)
                     } label: { Label("Clear conversation", systemImage: "trash") }
+                    Button {
+                        if let branchID = store.branch(conversation.id) {
+                            router.openConversation(branchID)
+                        }
+                    } label: { Label("Branch conversation", systemImage: "arrow.triangle.branch") }
                     Button {
                         router.startNewConversation()
                     } label: { Label("New conversation", systemImage: "square.and.pencil") }
@@ -408,7 +425,13 @@ struct ChatView: View {
             .buttonStyle(.plain)
         }
         .padding(.horizontal, 10).padding(.vertical, 7)
-        .background(.white.opacity(0.07), in: Capsule())
+        .background {
+            Capsule().fill(Color.white.opacity(0.035))
+                .liquidGlass(in: Capsule())
+        }
+        .overlay {
+            Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.7)
+        }
     }
 
     private var attachMenu: some View {
@@ -584,8 +607,23 @@ struct MessageRow: View {
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
-                .background(settings.accent.color.opacity(0.16), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.08)))
+                .background {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(settings.accent.color.opacity(0.105))
+                        .liquidGlass(cornerRadius: 18)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [.white.opacity(0.27), settings.accent.color.opacity(0.20), .white.opacity(0.05)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.8
+                        )
+                }
+                .shadow(color: settings.accent.color.opacity(0.08), radius: 12, x: 0, y: 5)
                 .contextMenu { copyButton }
             }
         } else {
@@ -636,8 +674,22 @@ struct MessageRow: View {
                     }
                 }
                 .padding(.horizontal, 16).padding(.vertical, 12)
-                .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(.white.opacity(0.07)))
+                .background {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .fill(Color.white.opacity(0.025))
+                        .liquidGlass(cornerRadius: 18)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(
+                            LinearGradient(
+                                colors: [.white.opacity(0.24), .white.opacity(0.045)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            ),
+                            lineWidth: 0.75
+                        )
+                }
                 Spacer(minLength: 40)
             }
         }

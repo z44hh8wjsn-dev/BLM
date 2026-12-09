@@ -56,10 +56,12 @@ enum PromptBuilder {
             let limit = (isImage && !visionEnabled)
                 ? "Note from BLM: the selected model cannot see images, so only text read with OCR is included.\n" : ""
             let visual = (isImage && visionEnabled && document.imageFileName != nil)
-                ? "The original image is attached as a visual input. Analyze the actual image content, not only extracted text or classifier labels. Inspect the scene, objects, layout, colors, relationships, and relevant small details. Separate direct visual observations from uncertain interpretations. If text is unreadable, say so instead of guessing.\n" : ""
+                ? """
+                The original image is attached as a real visual input. Examine the image pixels directly; do not behave like an OCR-only text scanner. First identify the main subject and overall scene, then inspect relevant secondary objects, spatial relationships, orientation, layout, colors, materials, shapes, patterns, lighting, background context, and small details. For screenshots, analyze the whole interface: hierarchy, controls, alignment, spacing, clipping, contrast, and visual inconsistencies. Use OCR and object labels only as supporting clues. Tie each observation to visible evidence, separate facts from interpretation, and state uncertainty rather than inventing details.
+                """ : ""
             let body = DocumentChunker.relevant(document.text, to: message.text, budget: perFileBudget)
             let content = body.isEmpty ? "(no text was read from this file)" : body
-            let detected = document.imageLabels.map { "Detected in the picture (on-device classifier, may be wrong): \($0.joined(separator: ", "))\n" } ?? ""
+            let detected = document.imageLabels.map { "Optional on-device object-label hints (may be wrong; verify them against the actual attached pixels): \($0.joined(separator: ", "))\n" } ?? ""
             let truncated = document.wasTruncated ? "\n[BLM kept only the first part of this file.]" : ""
             return "=== Extracted from \(document.name) (\(kind)) ===\n\(note)\(limit)\(visual)\(detected)\(content)\(truncated)\n=== End of extracted content from \(document.name) ==="
         }

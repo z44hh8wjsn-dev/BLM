@@ -1,5 +1,10 @@
 name: ios-build
 
+# Keep only the newest run for each PR (or branch) to avoid building stale commits.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: write
 
@@ -7,6 +12,8 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 jobs:
@@ -164,19 +171,57 @@ jobs:
       - name: Package unsigned IPA
         run: |
           set -euo pipefail
-          APP="$(find ~/Library/Developer/Xcode/DerivedData -path '*Release-iphoneos/BLM.app' -type d 2>/dev/null | head -n 1)"
-          if [ -z "$APP" ]; then
-            APP="$(find ~/Library/Developer/Xcode/DerivedData -name 'BLM.app' -maxdepth 6 -type d 2>/dev/null | head -n 1)"
-          fi
+          # Choose the newest Release product; DerivedData may contain older BLM.app bundles.
+          APP="$(python3 - <<'PY'
+          from pathlib import Path
+          root = Path.home() / "Library/Developer/Xcode/DerivedData"
+          apps = list(root.glob("*/Build/Products/Release-iphoneos/BLM.app"))
+          if apps:
+              print(max(apps, key=lambda path: path.stat().st_mtime))
+          PY
+          )"
           echo "Built app: ${APP:-<none>}"
           test -n "${APP:-}"
           test -d "$APP"
+          # Normalize app identity/version in the actual bundle that will be zipped.
+          set_plist_value() {
+            local key="$1"
+            local value="$2"
+            if /usr/libexec/PlistBuddy -c "Print :$key" "$APP/Info.plist" >/dev/null 2>&1; then
+              /usr/libexec/PlistBuddy -c "Set :$key $value" "$APP/Info.plist"
+            else
+              /usr/libexec/PlistBuddy -c "Add :$key string $value" "$APP/Info.plist"
+            fi
+          }
+          set_plist_value CFBundleDisplayName BLM
+          set_plist_value CFBundleShortVersionString 2.0.0
+          set_plist_value CFBundleVersion 2
           BID=$(/usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist")
-          NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c "Print :CFBundleName" "$APP/Info.plist")
+          NAME=$(/usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP/Info.plist")
+          VERSION=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist")
+          BUILD=$(/usr/libexec/PlistBuddy -c "Print :CFBundleVersion" "$APP/Info.plist")
+          # Enforce privacy usage strings in the actual packaged app bundle.
+          # Source Info.plist can be correct while a stale/wrong build product is selected.
+          if ! /usr/libexec/PlistBuddy -c "Print :NSSpeechRecognitionUsageDescription" "$APP/Info.plist" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Add :NSSpeechRecognitionUsageDescription string BLM uses speech recognition to convert your spoken questions into text when you choose voice input." "$APP/Info.plist"
+          fi
+          if ! /usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP/Info.plist" >/dev/null 2>&1; then
+            /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string BLM accesses the microphone only when you choose voice input, to transcribe your speech." "$APP/Info.plist"
+          fi
+          SPEECH_USAGE=$(/usr/libexec/PlistBuddy -c "Print :NSSpeechRecognitionUsageDescription" "$APP/Info.plist")
+          MIC_USAGE=$(/usr/libexec/PlistBuddy -c "Print :NSMicrophoneUsageDescription" "$APP/Info.plist")
+          echo "NSSpeechRecognitionUsageDescription=$SPEECH_USAGE"
+          echo "NSMicrophoneUsageDescription=$MIC_USAGE"
+          test -n "$SPEECH_USAGE"
+          test -n "$MIC_USAGE"
           echo "CFBundleIdentifier=$BID"
-          echo "CFBundleDisplayName/CFBundleName=$NAME"
+          echo "CFBundleDisplayName=$NAME"
+          echo "CFBundleShortVersionString=$VERSION"
+          echo "CFBundleVersion=$BUILD"
           test "$BID" = "com.BLM.app"
           test "$NAME" = "BLM"
+          test "$VERSION" = "2.0.0"
+          test "$BUILD" = "2"
           test -f "$APP/BLM"
           file "$APP/BLM" | tee /tmp/blm-file.txt
           grep -q "Mach-O" /tmp/blm-file.txt
@@ -194,6 +239,22 @@ jobs:
           name: BLM-unsigned-ipa
           path: BLM-unsigned.ipa
           if-no-files-found: error
+
+      - name: Package complete source ZIP
+        run: |
+          mkdir -p /tmp/blm-source
+          git archive HEAD | tar -x -C /tmp/blm-source
+          find /tmp/blm-source -type f -name '*.zip' -delete
+          cd /tmp/blm-source
+          zip -qr "$GITHUB_WORKSPACE/BLM-source-updated.zip" .
+
+      - name: Upload complete source ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: BLM-source-updated
+          path: BLM-source-updated.zip
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Upload release logs
         if: always()

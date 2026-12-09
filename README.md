@@ -113,3 +113,10 @@ BLM uses a shared fade-through and soft-reveal motion system across navigation, 
 The initial device selection now opens a six-page guided tour covering model fit and downloads, chat and file attachments, voice permissions and silence auto-pause, Agent Mode roles, and local data handling. A Home checklist tracks the first installed-and-selected model and the first user chat. The tour can be reopened from Settings at any time. Original walkthrough artwork is stored in the app asset catalog; it is used by the actual onboarding UI rather than being archive padding.
 
 See [Documentation/CI-AND-ARCHITECTURE-GUARDRAILS.md](Documentation/CI-AND-ARCHITECTURE-GUARDRAILS.md) before changing app architecture or adding dependencies.
+
+
+## 2.0.0 preview
+
+This update adds MetricKit crash diagnostics, a full-canvas iPad diagnostics page, local extraction of DOCX/XLSX/PPTX text, a text-only fallback for unknown extensions, stronger multimodal image-analysis instructions, bounded in-app AI controls, automatic model offload/reload, and a screen-awake option while AI tasks run.
+
+The Office reader extracts document text only; it does not reconstruct complex layout, embedded media, formulas, charts or animations. Unsupported binary files still need to be converted to a supported format.
