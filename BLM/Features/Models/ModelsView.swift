@@ -9,6 +9,7 @@ struct ModelsView: View {
     @State private var fitFilter: FitFilter = .usable
     @State private var hubResults: [ModelDefinition] = []
     @State private var hubStatus: HubStatus = .idle
+    @State private var isResolvingSizes = false
     @State private var showImporter = false
     @State private var importError: String?
     @State private var pendingDelete: ModelDefinition?
@@ -140,6 +141,7 @@ struct ModelsView: View {
     // MARK: - Search
 
     private func runHubSearch() async {
+        isResolvingSizes = false
         guard let format = source.format else {
             hubResults = []
             hubStatus = .loaded(0)
@@ -151,18 +153,34 @@ struct ModelsView: View {
             return
         }
         hubStatus = .loading
+        hubResults = []
         // Debounce: when the query changes, this task is cancelled before the request is sent.
         try? await Task.sleep(for: .milliseconds(450))
         guard !Task.isCancelled else { return }
         do {
             let summaries = try await HubSearch.search(query.trimmingCharacters(in: .whitespaces), format: format, sort: sort)
             guard !Task.isCancelled else { return }
+
+            // Render the model cards immediately. Size lookups are a separate, best-effort
+            // enrichment pass and must never hold the whole list behind a loading screen.
             hubResults = summaries.map(ModelDefinition.fromHub)
             hubStatus = .loaded(hubResults.count)
+            guard !summaries.isEmpty else { return }
+
+            isResolvingSizes = true
+            let resolvedSizes = await HubSearch.resolveWeightBytes(for: summaries)
+            guard !Task.isCancelled else { return }
+            for index in hubResults.indices where index < resolvedSizes.count {
+                if let bytes = resolvedSizes[index], bytes > 0 {
+                    hubResults[index].downloadSizeGB = Double(bytes) / 1_000_000_000
+                }
+            }
+            isResolvingSizes = false
         } catch {
             guard !Task.isCancelled else { return }
             hubResults = []
             hubStatus = .failed(error.localizedDescription)
+            isResolvingSizes = false
         }
     }
 
@@ -332,6 +350,13 @@ struct ModelsView: View {
                 .font(.system(size: 10, weight: .bold)).tracking(1.6)
                 .foregroundStyle(.white.opacity(0.42))
             Spacer()
+            if isResolvingSizes {
+                HStack(spacing: 5) {
+                    ProgressView().controlSize(.mini)
+                    Text("Resolving sizes").font(.system(size: 10)).foregroundStyle(Palette.secondaryText)
+                }
+                .transition(.opacity)
+            }
             Menu {
                 Picker("Sort", selection: $sort) {
                     ForEach(HubSearch.Sort.allCases) { option in
