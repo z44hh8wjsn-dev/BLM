@@ -241,7 +241,12 @@ jobs:
           if-no-files-found: error
 
       - name: Package complete source ZIP
-        run: git archive --format=zip --output BLM-source-updated.zip HEAD
+        run: |
+          mkdir -p /tmp/blm-source
+          git archive HEAD | tar -x -C /tmp/blm-source
+          find /tmp/blm-source -type f -name '*.zip' -delete
+          cd /tmp/blm-source
+          zip -qr "$GITHUB_WORKSPACE/BLM-source-updated.zip" .
 
       - name: Upload complete source ZIP
         uses: actions/upload-artifact@v4
