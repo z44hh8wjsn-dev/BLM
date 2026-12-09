@@ -1,7 +1,7 @@
 import Foundation
 
-/// Searches the public Hugging Face model index. Only the search text, format filter and sort order are sent.
-/// Results are summaries. Compatibility is judged from their metadata, and confirmed after download.
+/// Searches the public Hugging Face model index, then resolves downloadable weight sizes from each model's metadata endpoint.
+/// Compatibility is judged from the available metadata and confirmed after download.
 enum HubSearch {
     enum Format: String, CaseIterable, Identifiable {
         case any = "All"
