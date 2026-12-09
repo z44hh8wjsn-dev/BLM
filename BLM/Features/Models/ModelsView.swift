@@ -205,6 +205,8 @@ struct ModelsView: View {
             }
         }
         .pickerStyle(.segmented)
+        .padding(4)
+        .liquidGlass(cornerRadius: 16, interactive: true)
     }
 
     private var searchRow: some View {
@@ -272,8 +274,14 @@ struct ModelsView: View {
             if list.isEmpty {
                 hint("No models match these filters.")
             }
-            ForEach(list) { model in
-                modelCard(model).transition(.opacity.combined(with: .move(edge: .bottom)))
+            SystemGlassContainer(spacing: 18) {
+                VStack(spacing: 12) {
+                    ForEach(Array(list.enumerated()), id: \.element.id) { index, model in
+                        modelCard(model)
+                            .softAppear(delay: 0.025 + Double(index) * 0.025, distance: 14, scale: 0.985)
+                            .transition(BLMTransitions.glass)
+                    }
+                }
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: list.map(\.id))
@@ -295,8 +303,14 @@ struct ModelsView: View {
                 if count == 0 {
                     hint(query.isEmpty ? "No models were returned." : "No models matched “\(query)”.")
                 } else {
-                    ForEach(hubResults) { model in
-                        modelCard(model).transition(.opacity.combined(with: .move(edge: .bottom)))
+                    SystemGlassContainer(spacing: 18) {
+                        VStack(spacing: 12) {
+                            ForEach(Array(hubResults.enumerated()), id: \.element.id) { index, model in
+                                modelCard(model)
+                                    .softAppear(delay: 0.025 + Double(index) * 0.025, distance: 14, scale: 0.985)
+                                    .transition(BLMTransitions.glass)
+                            }
+                        }
                     }
                 }
             case .failed(let message):
@@ -354,7 +368,7 @@ struct ModelsView: View {
     }
 
     private func modelCard(_ model: ModelDefinition) -> some View {
-        GlassPanel {
+        GlassPanel(interactive: models.selectedModelID == model.id, tint: Palette.frost) {
             VStack(alignment: .leading, spacing: 13) {
                 HStack(alignment: .top) {
                     NavigationLink(value: model) {
@@ -374,7 +388,7 @@ struct ModelsView: View {
                     HStack(spacing: 7) {
                         chip(model.parameterCount)
                         chip(model.quantization)
-                        chip(model.sizeKnown ? model.sizeLabel : "Size unknown")
+                        chip(model.sizeLabel)
                         chip(device.fit(for: model).label)
                         chip(model.sourceFormat ?? "MLX")
                         if let tag = model.pipelineTag { chip(tag) }
@@ -469,7 +483,7 @@ struct ModelsView: View {
                             Image(systemName: "arrow.down.circle.fill")
                             Text("Download model")
                             Spacer()
-                            Text(model.sizeKnown ? model.sizeLabel : "Size unknown")
+                            Text(model.sizeLabel)
                                 .foregroundStyle(.white.opacity(0.55))
                         }
                         .font(.system(size: 12, weight: .semibold)).foregroundStyle(.white)
